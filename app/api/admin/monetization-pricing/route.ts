@@ -13,7 +13,7 @@ export async function GET() {
     // Load the live catalog independently from the optional audit table.
     // This keeps existing tariffs visible before the additive audit migration is applied.
     const { data: products, error: productsError } = await db.from('monetization_products')
-      .select('code,name,name_ru,description,description_ru,price_uzs,duration_days,product_type,audience,unit,quantity,active,updated_at')
+      .select('code,name,name_ru,description,description_ru,price_uzs,duration_days,product_type,audience,unit,quantity,active,updated_at,metadata')
       .order('product_type', { ascending: true })
       .order('price_uzs', { ascending: true })
     if (productsError) throw productsError
@@ -55,6 +55,14 @@ export async function PATCH(request: NextRequest) {
     if (active && priceUzs === 0) return NextResponse.json({ error: 'Narxi 0 so‘m bo‘lgan tarifni faollashtirib bo‘lmaydi.' }, { status: 400 })
 
     const db = serviceClient()
+    if (active) {
+      const { data: product, error: productError } = await db.from('monetization_products')
+        .select('metadata').eq('code', code).maybeSingle()
+      if (productError) throw productError
+      if (product?.metadata?.availability === 'planned') {
+        return NextResponse.json({ error: 'Bu xizmatning bajarilish mexanizmi hali ishga tushmagan. Tarifni hozircha faollashtirib bo‘lmaydi.' }, { status: 409 })
+      }
+    }
     const { data, error: updateError } = await db.rpc('admin_update_monetization_product_price', {
       p_product_code: code,
       p_price_uzs: priceUzs,
