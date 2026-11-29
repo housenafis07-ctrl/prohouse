@@ -105,8 +105,67 @@ async function resolveCampaignMediaUrl(value: string, db: any) {
   throw new Error('Media manzili RoyalHouse Supabase Storage manzilidan emas.')
 }
 
+function cleanTelegramText(value: unknown) {
+  return String(value ?? '').replace(/\\r\\n|\\n|\\r/g, '\n').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim()
+}
+
+function formatPaidListingMessage(listing: any) {
+  const isRent = ['rent', 'ijara'].includes(String(listing.listing_type || '').toLowerCase())
+  const location = [listing.city, listing.district, listing.neighborhood, listing.address].map(cleanTelegramText).filter(Boolean).join(', ')
+  const price = Number(listing.price)
+  const unit = String(listing.currency || 'UZS').toUpperCase() === 'UZS' ? 'so‘m' : String(listing.currency).toUpperCase()
+  const formattedPrice = Number.isFinite(price) && price > 0 ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(price).replace(/,/g, ' ') + ' ' + unit : ''
+  const details = [
+    cleanTelegramText(listing.property_type) ? '🏘 Mulk turi: ' + cleanTelegramText(listing.property_type) : '',
+    listing.rooms != null ? '🛏 Xonalar: ' + listing.rooms : '',
+    listing.area_m2 != null ? '📐 Maydon: ' + listing.area_m2 + ' m²' : '',
+    listing.floor != null ? '🏢 Qavat: ' + listing.floor + (listing.floors_total != null ? '/' + listing.floors_total : '') : '',
+    listing.is_mortgage_available === true ? '🏦 Ipotekaga mos' : '',
+  ].filter(Boolean)
+  const description = cleanTelegramText(listing.description).replace(/\n+/g, ' ')
+  return [
+    isRent ? '🔑 Ijaraga beriladi' : '🏠 Sotiladi',
+    formattedPrice ? '💰 Narxi: ' + formattedPrice : '',
+    ...details,
+    location ? '📍 Manzil: ' + location : '',
+    description ? '📝 ' + description : '',
+    '🌐 RoyalHouse.uz orqali joylashtirildi',
+  ].filter(Boolean).join('\n')
+}
+
+async function preparePaidListingCampaign(campaign: any, db: any) {
+  if (campaign.destination !== 'channel' || !campaign.monetization_order_item_id) return { campaign, deferred: false }
+  const { data: item, error: itemError } = await db.from('monetization_order_items')
+    .select('listing_id,metadata').eq('id', campaign.monetization_order_item_id).maybeSingle()
+  if (itemError || !item) throw new Error('Telegram e’lon buyurtmasi topilmadi.')
+  const scheduledInput = item.metadata?.scheduled_at
+  if (scheduledInput) {
+    const scheduledMs = Date.parse(String(scheduledInput))
+    if (!Number.isFinite(scheduledMs)) throw new Error('Telegram e’lon vaqti noto‘g‘ri saqlangan.')
+    if (scheduledMs > Date.now()) {
+      const { error: deferError } = await db.from('telegram_broadcast_campaigns')
+        .update({ status: 'queued', scheduled_at: new Date(scheduledMs).toISOString(), scheduled_timezone: 'Asia/Tashkent' })
+        .eq('id', campaign.id).eq('status', 'sending')
+      if (deferError) throw deferError
+      return { campaign, deferred: true }
+    }
+  }
+  if (!item.listing_id) throw new Error('Telegram e’lonining listing_id qiymati topilmadi.')
+  const { data: listing, error: listingError } = await db.from('listings')
+    .select('id,title,description,listing_type,property_type,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,address,is_mortgage_available,status')
+    .eq('id', item.listing_id).maybeSingle()
+  if (listingError || !listing || listing.status !== 'active') throw new Error('Telegram uchun faol e’lon ma’lumotlari topilmadi.')
+  return { campaign: { ...campaign, title: cleanTelegramText(listing.title) || campaign.title, message: formatPaidListingMessage(listing) }, deferred: false }
+}
+
+function captionWithLinks(text: string, links: string) {
+  const remaining = Math.max(0, 1024 - links.length - (links ? 2 : 0))
+  const normalized = cleanTelegramText(text)
+  const shortened = normalized.length > remaining ? normalized.slice(0, Math.max(0, remaining - 1)).trimEnd() + '…' : normalized
+  return [shortened, links].filter(Boolean).join('\n\n')
+}
 async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
-  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\n\n${escapeHtml(String(campaign.message || ''))}`
+  const text = `<b>${escapeHtml(cleanTelegramText(campaign.title || ''))}</b>\n\n${escapeHtml(cleanTelegramText(campaign.message || ''))}`
   const buttonText = String(campaign.button_text || '')
   const buttonUrl = String(campaign.button_url || '')
   const replyMarkup = buttonText && buttonUrl ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined
@@ -128,7 +187,7 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
       mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
       safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
     ].filter(Boolean).join('  |  ')
-    const caption = [text, links].filter(Boolean).join('\n\n').slice(0, 1024)
+    const caption = captionWithLinks(text, links)
     const media = mediaUrls.map((url, index) => ({
       type: 'photo',
       media: url,
@@ -167,10 +226,15 @@ async function dispatch(request: Request) {
     let sent = 0
     let failed = 0
     try {
+      const context = await preparePaidListingCampaign(campaign, db)
+      if (context.deferred) {
+        results.push({ id: campaign.id, sent: 0, failed: 0 })
+        continue
+      }
       if (campaign.destination === 'channel') {
         const chatId = String(campaign.channel_chat_id || process.env.TELEGRAM_MARKETING_CHANNEL_ID || '')
         if (!chatId) throw new Error('TELEGRAM_MARKETING_CHANNEL_ID sozlanmagan')
-        const result = await sendCampaignMessage(chatId, campaign, db)
+        const result = await sendCampaignMessage(chatId, context.campaign, db)
         const { error: deliveryError } = await db.from('telegram_broadcast_deliveries').insert({
           campaign_id: campaign.id, telegram_id: chatId, status: 'sent',
           telegram_message_id: Number(result?.message_id || 0) || null,
