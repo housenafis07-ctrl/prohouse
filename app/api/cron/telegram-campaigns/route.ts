@@ -7,6 +7,7 @@ export const maxDuration = 60
 const TELEGRAM_API = 'https://api.telegram.org'
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const MEDIA_PREFIX = SUPABASE_URL ? `${SUPABASE_URL}/storage/v1/object/public/telegram-media/` : ''
+const LISTING_IMAGE_ROUTE_RE = /^\/api\/listing-images\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
 
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET
@@ -36,31 +37,89 @@ async function telegram(method: string, body: Record<string, unknown>) {
   return data.result
 }
 
-async function sendCampaignMessage(chatId: string, campaign: any) {
+/**
+ * Listing images are stored in the private listing-images bucket.
+ * Resolve only our internal /api/listing-images/:uuid references to a
+ * short-lived signed Storage URL immediately before Telegram delivery.
+ * Arbitrary external URLs remain rejected.
+ */
+async function resolveCampaignMediaUrl(value: string, db: any) {
+  const internalImage = value.match(LISTING_IMAGE_ROUTE_RE)
+  if (internalImage) {
+    if (!SUPABASE_URL) throw new Error('NEXT_PUBLIC_SUPABASE_URL sozlanmagan')
+
+    const { data: image, error: imageError } = await db
+      .from('listing_images')
+      .select('storage_path,listing_id')
+      .eq('id', internalImage[1])
+      .maybeSingle()
+
+    if (imageError || !image?.storage_path || !image?.listing_id) {
+      throw new Error('E’lon rasmi topilmadi yoki Storage yo‘li mavjud emas.')
+    }
+
+    const { data: listing, error: listingError } = await db
+      .from('listings')
+      .select('status')
+      .eq('id', image.listing_id)
+      .maybeSingle()
+
+    if (listingError || listing?.status !== 'active') {
+      throw new Error('E’lon faol emas, Telegram’ga rasm yuborilmadi.')
+    }
+
+    const { data: signed, error: signedError } = await db.storage
+      .from('listing-images')
+      .createSignedUrl(image.storage_path, 300)
+
+    if (signedError || !signed?.signedUrl) {
+      throw new Error('E’lon rasmi uchun vaqtinchalik xavfsiz havola yaratilmadi.')
+    }
+
+    const signedUrl = new URL(signed.signedUrl)
+    const supabaseOrigin = new URL(SUPABASE_URL).origin
+    if (
+      signedUrl.protocol !== 'https:' ||
+      signedUrl.origin !== supabaseOrigin ||
+      !signedUrl.pathname.includes('/storage/v1/object/sign/listing-images/')
+    ) {
+      throw new Error('Yaratilgan rasm havolasi kutilgan Supabase Storage manzili emas.')
+    }
+    return signed.signedUrl
+  }
+
+  try {
+    const url = new URL(value)
+    if (url.protocol !== 'https:') throw new Error('HTTPS talab qilinadi.')
+    if (MEDIA_PREFIX && value.startsWith(MEDIA_PREFIX)) return value
+    const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : ''
+    if (
+      supabaseOrigin &&
+      url.origin === supabaseOrigin &&
+      url.pathname.includes('/storage/v1/object/public/')
+    ) return value
+  } catch {
+    // Fall through to the explicit rejection below.
+  }
+
+  throw new Error('Media manzili RoyalHouse Supabase Storage manzilidan emas.')
+}
+
+async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
   const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\n\n${escapeHtml(String(campaign.message || ''))}`
   const buttonText = String(campaign.button_text || '')
   const buttonUrl = String(campaign.button_url || '')
   const replyMarkup = buttonText && buttonUrl ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined
-  const mediaUrl = String(campaign.media_url || '')
+  const rawMediaUrl = String(campaign.media_url || '')
   const mediaType = campaign.media_type === 'image' || campaign.media_type === 'video' ? campaign.media_type : null
 
-  const mediaUrls = Array.isArray(campaign.media_urls)
+  const rawMediaUrls = Array.isArray(campaign.media_urls)
     ? campaign.media_urls.filter((value: unknown): value is string => typeof value === 'string').slice(0, 10)
     : []
-  const isAllowedMediaUrl = (value: string) => {
-    try {
-      const url = new URL(value)
-      if (url.protocol !== 'https:') return false
-      if (MEDIA_PREFIX && value.startsWith(MEDIA_PREFIX)) return true
-      const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : ''
-      return Boolean(supabaseOrigin && url.origin === supabaseOrigin && url.pathname.includes('/storage/v1/object/public/'))
-    } catch {
-      return false
-    }
-  }
-  if (mediaUrl && !isAllowedMediaUrl(mediaUrl)) throw new Error('Media manzili RoyalHouse Supabase public storage manzilidan emas.')
+  const mediaUrl = rawMediaUrl ? await resolveCampaignMediaUrl(rawMediaUrl, db) : ''
+  const mediaUrls = await Promise.all(rawMediaUrls.map((url) => resolveCampaignMediaUrl(url, db)))
+
   if (campaign.destination === 'channel' && mediaUrls.length > 1) {
-    if (!mediaUrls.every(isAllowedMediaUrl)) throw new Error('Telegram albomida ruxsat etilmagan media manzili bor.')
     const media = mediaUrls.map((url, index) => ({
       type: 'photo',
       media: url,
@@ -109,7 +168,7 @@ async function dispatch(request: Request) {
       if (campaign.destination === 'channel') {
         const chatId = String(campaign.channel_chat_id || process.env.TELEGRAM_MARKETING_CHANNEL_ID || '')
         if (!chatId) throw new Error('TELEGRAM_MARKETING_CHANNEL_ID sozlanmagan')
-        const result = await sendCampaignMessage(chatId, campaign)
+        const result = await sendCampaignMessage(chatId, campaign, db)
         const { error: deliveryError } = await db.from('telegram_broadcast_deliveries').insert({
           campaign_id: campaign.id, telegram_id: chatId, status: 'sent',
           telegram_message_id: Number(result?.message_id || 0) || null,
@@ -123,7 +182,7 @@ async function dispatch(request: Request) {
           const telegramId = String(recipient.telegram_id || '')
           if (!telegramId) continue
           try {
-            const result = await sendCampaignMessage(telegramId, campaign)
+            const result = await sendCampaignMessage(telegramId, campaign, db)
             sent++
             const { error: deliveryError } = await db.from('telegram_broadcast_deliveries').insert({
               campaign_id: campaign.id, telegram_id: telegramId, status: 'sent',
