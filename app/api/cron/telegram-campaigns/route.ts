@@ -7,7 +7,8 @@ export const maxDuration = 60
 const TELEGRAM_API = 'https://api.telegram.org'
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const MEDIA_PREFIX = SUPABASE_URL ? `${SUPABASE_URL}/storage/v1/object/public/telegram-media/` : ''
-const LISTING_IMAGE_ROUTE_RE = /^\/api\/listing-images\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
+const LISTING_IMAGE_ROUTE_RE = /^\\/api\\/listing-images\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
+const LEGACY_LISTING_IMAGE_PREFIX = '/storage/v1/object/public/listing-images/'
 
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET
@@ -19,7 +20,7 @@ function botToken() {
 }
 
 function escapeHtml(value: string) {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\\"/g, '&quot;')
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
 async function telegram(method: string, body: Record<string, unknown>) {
@@ -37,68 +38,117 @@ async function telegram(method: string, body: Record<string, unknown>) {
   return data.result
 }
 
+async function createListingImageSignedUrl(image: { id: string; listing_id: string; storage_path: string }, db: any) {
+  const { data: listing, error: listingError } = await db
+    .from('listings')
+    .select('status')
+    .eq('id', image.listing_id)
+    .maybeSingle()
+
+  if (listingError || listing?.status !== 'active') {
+    throw new Error('E’lon faol emas, Telegram’ga rasm yuborilmadi.')
+  }
+
+  const { data: signed, error: signedError } = await db.storage
+    .from('listing-images')
+    .createSignedUrl(image.storage_path, 300)
+
+  if (signedError || !signed?.signedUrl) {
+    throw new Error('E’lon rasmi uchun vaqtinchalik xavfsiz havola yaratilmadi.')
+  }
+
+  const signedUrl = new URL(signed.signedUrl)
+  const supabaseOrigin = new URL(SUPABASE_URL).origin
+  if (
+    signedUrl.protocol !== 'https:' ||
+    signedUrl.origin !== supabaseOrigin ||
+    !signedUrl.pathname.includes('/storage/v1/object/sign/listing-images/')
+  ) {
+    throw new Error('Yaratilgan rasm havolasi kutilgan Supabase Storage manzili emas.')
+  }
+  return signed.signedUrl
+}
+
+async function resolveListingImageById(id: string, db: any) {
+  if (!SUPABASE_URL) throw new Error('NEXT_PUBLIC_SUPABASE_URL sozlanmagan')
+
+  const { data: image, error: imageError } = await db
+    .from('listing_images')
+    .select('id,storage_path,listing_id')
+    .eq('id', id)
+    .maybeSingle()
+
+  if (imageError || !image?.storage_path || !image?.listing_id) {
+    throw new Error('E’lon rasmi topilmadi yoki Storage yo‘li mavjud emas.')
+  }
+
+  return createListingImageSignedUrl(image, db)
+}
+
 /**
- * Listing images are stored in the private listing-images bucket.
- * Resolve only our internal /api/listing-images/:uuid references to a
- * short-lived signed Storage URL immediately before Telegram delivery.
- * Arbitrary external URLs remain rejected.
+ * Older rows may still contain a public-object URL created before the
+ * listing-images bucket was made private. Never pass that URL to Telegram:
+ * resolve its canonical storage_path from listing_images and sign it instead.
+ */
+async function resolveLegacyPrivateListingImageUrl(value: string, db: any) {
+  if (!SUPABASE_URL) throw new Error('NEXT_PUBLIC_SUPABASE_URL sozlanmagan')
+
+  const url = new URL(value)
+  const supabaseOrigin = new URL(SUPABASE_URL).origin
+  if (url.origin !== supabaseOrigin || !url.pathname.startsWith(LEGACY_LISTING_IMAGE_PREFIX)) {
+    throw new Error('Eski e’lon rasmi RoyalHouse Supabase Storage manzilidan emas.')
+  }
+
+  let storagePath = ''
+  try {
+    storagePath = decodeURIComponent(url.pathname.slice(LEGACY_LISTING_IMAGE_PREFIX.length))
+  } catch {
+    throw new Error('Eski e’lon rasmi Storage manzili noto‘g‘ri.')
+  }
+  if (!storagePath || storagePath.split('/').some((part) => !part || part === '.' || part === '..')) {
+    throw new Error('Eski e’lon rasmi Storage manzili noto‘g‘ri.')
+  }
+
+  const { data: image, error: imageError } = await db
+    .from('listing_images')
+    .select('id,storage_path,listing_id')
+    .eq('storage_path', storagePath)
+    .maybeSingle()
+
+  if (imageError || !image?.id || image.storage_path !== storagePath || !image.listing_id) {
+    throw new Error('Eski e’lon rasmi listing_images jadvalidan topilmadi.')
+  }
+
+  return createListingImageSignedUrl(image, db)
+}
+
+/**
+ * Listing images live in a private bucket. Resolve both canonical internal
+ * references and legacy public-object URLs to short-lived signed URLs.
+ * Arbitrary external URLs and other Storage buckets remain rejected.
  */
 async function resolveCampaignMediaUrl(value: string, db: any) {
   const internalImage = value.match(LISTING_IMAGE_ROUTE_RE)
-  if (internalImage) {
-    if (!SUPABASE_URL) throw new Error('NEXT_PUBLIC_SUPABASE_URL sozlanmagan')
-
-    const { data: image, error: imageError } = await db
-      .from('listing_images')
-      .select('storage_path,listing_id')
-      .eq('id', internalImage[1])
-      .maybeSingle()
-
-    if (imageError || !image?.storage_path || !image?.listing_id) {
-      throw new Error('E’lon rasmi topilmadi yoki Storage yo‘li mavjud emas.')
-    }
-
-    const { data: listing, error: listingError } = await db
-      .from('listings')
-      .select('status')
-      .eq('id', image.listing_id)
-      .maybeSingle()
-
-    if (listingError || listing?.status !== 'active') {
-      throw new Error('E’lon faol emas, Telegram’ga rasm yuborilmadi.')
-    }
-
-    const { data: signed, error: signedError } = await db.storage
-      .from('listing-images')
-      .createSignedUrl(image.storage_path, 300)
-
-    if (signedError || !signed?.signedUrl) {
-      throw new Error('E’lon rasmi uchun vaqtinchalik xavfsiz havola yaratilmadi.')
-    }
-
-    const signedUrl = new URL(signed.signedUrl)
-    const supabaseOrigin = new URL(SUPABASE_URL).origin
-    if (
-      signedUrl.protocol !== 'https:' ||
-      signedUrl.origin !== supabaseOrigin ||
-      !signedUrl.pathname.includes('/storage/v1/object/sign/listing-images/')
-    ) {
-      throw new Error('Yaratilgan rasm havolasi kutilgan Supabase Storage manzili emas.')
-    }
-    return signed.signedUrl
-  }
+  if (internalImage) return resolveListingImageById(internalImage[1], db)
 
   try {
     const url = new URL(value)
     if (url.protocol !== 'https:') throw new Error('HTTPS talab qilinadi.')
+
+    if (url.origin === (SUPABASE_URL ? new URL(SUPABASE_URL).origin : '') &&
+        url.pathname.startsWith(LEGACY_LISTING_IMAGE_PREFIX)) {
+      return await resolveLegacyPrivateListingImageUrl(value, db)
+    }
+
     if (MEDIA_PREFIX && value.startsWith(MEDIA_PREFIX)) return value
     const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : ''
     if (
       supabaseOrigin &&
       url.origin === supabaseOrigin &&
-      url.pathname.includes('/storage/v1/object/public/')
+      url.pathname.startsWith('/storage/v1/object/public/telegram-media/')
     ) return value
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Eski e’lon rasmi')) throw error
     // Fall through to the explicit rejection below.
   }
 
@@ -106,7 +156,7 @@ async function resolveCampaignMediaUrl(value: string, db: any) {
 }
 
 async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
-  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\n\n${escapeHtml(String(campaign.message || ''))}`
+  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\\n\\n${escapeHtml(String(campaign.message || ''))}`
   const buttonText = String(campaign.button_text || '')
   const buttonUrl = String(campaign.button_url || '')
   const replyMarkup = buttonText && buttonUrl ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined
@@ -116,19 +166,19 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
   const rawMediaUrls = Array.isArray(campaign.media_urls)
     ? campaign.media_urls.filter((value: unknown): value is string => typeof value === 'string').slice(0, 10)
     : []
-  const mediaUrl = rawMediaUrl ? await resolveCampaignMediaUrl(rawMediaUrl, db) : ''
   const mediaUrls = await Promise.all(rawMediaUrls.map((url) => resolveCampaignMediaUrl(url, db)))
+  const mediaUrl = mediaUrls[0] || (rawMediaUrl ? await resolveCampaignMediaUrl(rawMediaUrl, db) : '')
 
   if (campaign.destination === 'channel' && mediaUrls.length > 1) {
     // Telegram albums cannot carry reply_markup. Put both the listing and map
     // links into the first photo caption so the entire promotion is one post.
-    const safeListingUrl = /^https:\/\/royalhouse\.uz\//i.test(buttonUrl) ? buttonUrl : ''
+    const safeListingUrl = /^https:\\/\\/royalhouse\\.uz\\//i.test(buttonUrl) ? buttonUrl : ''
     const mapUrl = safeListingUrl ? `${safeListingUrl}#listing-location` : ''
     const links = [
       mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
       safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
     ].filter(Boolean).join('  |  ')
-    const caption = [text, links].filter(Boolean).join('\n\n').slice(0, 1024)
+    const caption = [text, links].filter(Boolean).join('\\n\\n').slice(0, 1024)
     const media = mediaUrls.map((url, index) => ({
       type: 'photo',
       media: url,
