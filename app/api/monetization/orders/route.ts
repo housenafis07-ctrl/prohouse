@@ -68,6 +68,17 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = serviceClient()
+    if (productCode === 'telegram_channel_post' && scheduledAtInput) {
+      const scheduledMs = Date.parse(scheduledAtInput)
+      const { data: item, error: itemError } = await admin.from('monetization_order_items')
+        .select('id,metadata').eq('order_id', orderId).eq('product_code', productCode).maybeSingle()
+      if (itemError) throw itemError
+      if (!item) return NextResponse.json({ error: 'ORDER_ITEM_NOT_FOUND' }, { status: 500 })
+      const { error: metadataError } = await admin.from('monetization_order_items')
+        .update({ metadata: { ...(item.metadata || {}), scheduled_at: new Date(scheduledMs).toISOString(), scheduled_timezone: 'Asia/Tashkent' } })
+        .eq('id', item.id).eq('order_id', orderId)
+      if (metadataError) throw metadataError
+    }
     const { data: order, error: fetchError } = await admin.from('monetization_orders')
       .select('id,status,subtotal_uzs,currency,provider,provider_order_id,idempotency_key,created_at,updated_at')
       .eq('id', orderId)
