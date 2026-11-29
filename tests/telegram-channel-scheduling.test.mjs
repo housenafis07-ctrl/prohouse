@@ -13,7 +13,7 @@ test('Telegram channel checkout accepts an optional Tashkent publication time', 
   assert.match(checkout, /Sana-vaqt Toshkent vaqti bo‘yicha/)
   assert.match(checkout, /scheduledAt/)
   assert.match(orderRoute, /INVALID_TELEGRAM_SCHEDULE/)
-  assert.match(orderRoute, /scheduled_timezone: 'Asia\\/Tashkent'/)
+  assert.ok(orderRoute.includes("scheduled_timezone: 'Asia/Tashkent'"))
   assert.match(scheduleMigration, /apply_telegram_campaign_schedule_from_order_item/)
   assert.match(scheduleMigration, /scheduled_at = v_scheduled_at/)
 })
@@ -24,5 +24,5 @@ test('Telegram add-on catalog is discoverable but remains unavailable until fulf
     assert.match(monetizationPage, new RegExp(code))
   }
   assert.match(monetizationPage, /Tez orada ishga tushadi/)
-  assert.match(monetizationPage, /p\\.active\\s*\\?/)
+  assert.ok(monetizationPage.includes('p.active?'))
 })
