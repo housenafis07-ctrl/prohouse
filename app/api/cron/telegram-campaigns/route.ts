@@ -196,7 +196,35 @@ async function preparePaidListingCampaign(campaign: any, db: any) {
     .select('id,title,description,listing_type,property_type,taxonomy_code,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,address,is_mortgage_available,status')
     .eq('id', item.listing_id).maybeSingle()
   if (listingError || !listing || listing.status !== 'active') throw new Error('Telegram uchun faol e’lon ma’lumotlari topilmadi.')
-  return { campaign: { ...campaign, title: cleanTelegramText(listing.title) || campaign.title, message: formatPaidListingMessage(listing) }, deferred: false }
+
+  // Paid listing campaigns must always use the listing's complete, ordered photo set.
+  // Never trust a stale/partially overwritten campaign.media_urls array.
+  const { data: listingImages, error: imagesError } = await db.from('listing_images')
+    .select('id,sort_order,created_at')
+    .eq('listing_id', item.listing_id)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true })
+    .limit(10)
+  if (imagesError) throw new Error('E’lon rasmlarini yuklab bo‘lmadi: ' + imagesError.message)
+
+  const orderedMediaUrls = (listingImages || [])
+    .filter((image: any) => typeof image.id === 'string' && image.id)
+    .map((image: any) => '/api/listing-images/' + image.id)
+  const mediaUrls = orderedMediaUrls.length ? orderedMediaUrls : (
+    Array.isArray(campaign.media_urls) ? campaign.media_urls : []
+  )
+
+  return {
+    campaign: {
+      ...campaign,
+      title: cleanTelegramText(listing.title) || campaign.title,
+      message: formatPaidListingMessage(listing),
+      media_urls: mediaUrls,
+      media_url: mediaUrls[0] || campaign.media_url,
+      media_type: 'image',
+    },
+    deferred: false,
+  }
 }
 
 function captionWithLinks(text: string, links: string) {
@@ -306,7 +334,29 @@ async function dispatch(request: Request) {
       if (campaign.destination === 'channel') {
         const chatId = String(campaign.channel_chat_id || process.env.TELEGRAM_MARKETING_CHANNEL_ID || '')
         if (!chatId) throw new Error('TELEGRAM_MARKETING_CHANNEL_ID sozlanmagan')
+        // Keep the previous post visible until the replacement album has been sent successfully.
+        const { data: previousDeliveries } = campaign.monetization_order_item_id
+          ? await db.from('telegram_broadcast_deliveries')
+              .select('id,telegram_message_id')
+              .eq('campaign_id', campaign.id)
+              .eq('status', 'sent')
+              .not('telegram_message_id', 'is', null)
+          : { data: [] }
         const result = await sendCampaignMessage(chatId, context.campaign, db)
+
+        // A Telegram single-photo post cannot be converted into an album in place.
+        // After the complete replacement is live, remove the older post to avoid duplicates.
+        for (const previous of previousDeliveries || []) {
+          const previousMessageId = Number(previous.telegram_message_id || 0)
+          if (!previousMessageId || previousMessageId === Number(result?.message_id || 0)) continue
+          try {
+            await telegram('deleteMessage', { chat_id: chatId, message_id: previousMessageId })
+          } catch (deleteError) {
+            console.error('[telegram campaign cron] previous post cleanup failed', campaign.id, previousMessageId,
+              deleteError instanceof Error ? deleteError.message : 'Telegram deleteMessage failed')
+          }
+        }
+
         const { error: deliveryError } = await db.from('telegram_broadcast_deliveries').insert({
           campaign_id: campaign.id, telegram_id: chatId, status: 'sent',
           telegram_message_id: Number(result?.message_id || 0) || null,
