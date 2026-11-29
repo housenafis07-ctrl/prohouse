@@ -183,7 +183,7 @@ export default function MonetizationCheckoutPage() {
     setError('')
     setSubmitting(true)
     try {
-      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, scheduledAt: product.code === 'telegram_channel_post' && scheduledAt ? new Date(scheduledAt).toISOString() : null, quantity: 1, idempotencyKey: crypto.randomUUID() }) })
+      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, scheduledAt: product.code === 'telegram_channel_post' && scheduledAt ? new Date(`${scheduledAt}:00+05:00`).toISOString() : null, quantity: 1, idempotencyKey: crypto.randomUUID() }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data?.error || t('orderCreateFailed'))
       setOrder(data.order as Order)
