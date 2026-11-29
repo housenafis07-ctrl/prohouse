@@ -114,7 +114,7 @@ export default function MonetizationPricingPage() {
     acc[key] = [...(acc[key] || []), product]
     return acc
   }, {})
-  const groupOrder = ['extra_listing', 'highlight', 'premium', 'subscription', 'top', 'up', 'other']
+  const groupOrder = ['extra_listing', 'highlight', 'premium', 'subscription', 'top', 'up', 'advertising', 'other']
   const groupLabels: Record<string, [string, string]> = {
     extra_listing: ['Qo‘shimcha e’lonlar', 'Дополнительные объявления'],
     highlight: ['Ajratib ko‘rsatish', 'Выделение объявления'],
@@ -122,6 +122,7 @@ export default function MonetizationPricingPage() {
     subscription: ['Hamkorlik tariflari', 'Тарифы партнёров'],
     top: ['TOP e’lonlar', 'TOP-объявления'],
     up: ['E’lonni yangilash (UP / Bump)', 'Поднятие объявления (UP / Bump)'],
+    advertising: ['Telegram reklama', 'Telegram-реклама'],
     other: ['Boshqa xizmatlar', 'Другие услуги'],
   }
   const orderedGroups = Object.entries(grouped).sort(([a], [b]) => {
