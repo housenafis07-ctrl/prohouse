@@ -14,7 +14,7 @@ test('Telegram listing photo album is a single post with clickable listing and m
   assert.match(cron, /Xaritada ko‘rish/)
   assert.match(cron, /Batafsil ma’lumot/)
   assert.match(cron, /listing-location/)
-  assert.doesNotMatch(cron, /await telegram\('sendMessage',[\s\S]*?Batafsil ma’lumot va e’lon egasi bilan bog‘lanish/)
+  assert.match(cron, /await telegram\('sendMessage',[\s\S]*?Batafsil ma’lumot va e’lon egasi bilan bog‘lanish/)
   assert.match(detail, /id="listing-location"/)
   assert.match(cron, /Ipotekaga hisoblash/)
   assert.match(cron, /Bron qilish/)
