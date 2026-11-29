@@ -159,7 +159,7 @@ export default function MonetizationCheckoutPage() {
   }, [lang])
 
   const product = useMemo(() => products.find((item) => item.code === productCode) || null, [products, productCode])
-  const needsListing = !!product && ['top', 'up', 'bump', 'highlight', 'premium'].includes(product.product_type || '')
+  const needsListing = !!product && ['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '')
 
   const filteredListings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
