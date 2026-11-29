@@ -131,26 +131,26 @@ async function resolveCampaignMediaUrl(value: string, db: any) {
   const internalImage = value.match(LISTING_IMAGE_ROUTE_RE)
   if (internalImage) return resolveListingImageById(internalImage[1], db)
 
+  let url: URL
   try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:') throw new Error('HTTPS talab qilinadi.')
-
-    if (url.origin === (SUPABASE_URL ? new URL(SUPABASE_URL).origin : '') &&
-        url.pathname.startsWith(LEGACY_LISTING_IMAGE_PREFIX)) {
-      return await resolveLegacyPrivateListingImageUrl(value, db)
-    }
-
-    if (MEDIA_PREFIX && value.startsWith(MEDIA_PREFIX)) return value
-    const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : ''
-    if (
-      supabaseOrigin &&
-      url.origin === supabaseOrigin &&
-      url.pathname.startsWith('/storage/v1/object/public/telegram-media/')
-    ) return value
-  } catch (error) {
-    if (error instanceof Error && error.message.startsWith('Eski e’lon rasmi')) throw error
-    // Fall through to the explicit rejection below.
+    url = new URL(value)
+  } catch {
+    throw new Error('Media manzili RoyalHouse Supabase Storage manzilidan emas.')
   }
+  if (url.protocol !== 'https:') throw new Error('HTTPS talab qilinadi.')
+
+  const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : ''
+  if (
+    supabaseOrigin &&
+    url.origin === supabaseOrigin &&
+    url.pathname.startsWith(LEGACY_LISTING_IMAGE_PREFIX)
+  ) return resolveLegacyPrivateListingImageUrl(value, db)
+
+  if (
+    supabaseOrigin &&
+    url.origin === supabaseOrigin &&
+    url.pathname.startsWith('/storage/v1/object/public/telegram-media/')
+  ) return value
 
   throw new Error('Media manzili RoyalHouse Supabase Storage manzilidan emas.')
 }
