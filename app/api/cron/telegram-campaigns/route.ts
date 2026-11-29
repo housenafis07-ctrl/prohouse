@@ -187,7 +187,7 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
     // links into the first photo caption so the entire promotion is one post.
     const safeListingUrl = /^https:\/\/royalhouse\.uz\//i.test(buttonUrl) ? buttonUrl : ''
     const mapUrl = safeListingUrl ? `${safeListingUrl}#listing-location` : ''
-    const listingIdMatch = safeListingUrl.match(/^https:\\/\\/royalhouse\\.uz\\/listings\\/([0-9a-f-]{36})(?:[#?]|$)/i)
+    const listingIdMatch = safeListingUrl.match(/\\/listings\\/([0-9a-f-]{36})(?:[#?]|$)/i)
     let listingForCta: any = null
     if (listingIdMatch) {
       const { data } = await db.from('listings')
