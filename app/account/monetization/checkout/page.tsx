@@ -143,7 +143,7 @@ export default function MonetizationCheckoutPage() {
         if (!requested) {
           setListingId('')
           setError(lang === 'ru' ? 'Это объявление не найдено в вашем кабинете.' : 'Bu e’lon shaxsiy kabinetingizdan topilmadi.')
-        } else if (!requested.is_promotable) {
+        } else if (!requested.is_promotable || (productRows?.some((product: any) => product.code === requestedProduct && product.product_type === 'advertising') && requested.status !== 'active')) {
           setListingId('')
           setError(lang === 'ru' ? 'Объявление пока нельзя продвигать: сначала опубликуйте его и дождитесь модерации.' : 'Bu e’lonni hozircha ilgari surib bo‘lmaydi. Avval e’lonni faollashtiring yoki moderatsiya yakunlanishini kuting.')
         }
@@ -163,12 +163,13 @@ export default function MonetizationCheckoutPage() {
 
   const filteredListings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    if (!query) return listings
-    return listings.filter((listing) => {
+    const eligibleListings = product?.product_type === 'advertising' ? listings.filter((listing) => listing.status === 'active') : listings
+    if (!query) return eligibleListings
+    return eligibleListings.filter((listing) => {
       const haystack = [listing.title, listing.title_ru, listing.city, listing.district, listing.price].filter(Boolean).join(' ').toLocaleLowerCase()
       return haystack.includes(query)
     })
-  }, [listings, search])
+  }, [listings, search, product])
 
   const selectedListing = useMemo(() => listings.find((item) => item.id === listingId) || null, [listings, listingId])
 
