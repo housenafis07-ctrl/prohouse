@@ -18,6 +18,7 @@ type Product = {
   quantity: number
   active: boolean
   updated_at: string
+  metadata?: Record<string, unknown> | null
 }
 type History = {
   id: string
@@ -173,6 +174,7 @@ export default function MonetizationPricingPage() {
         <div className="grid gap-4 lg:grid-cols-2">
           {products.map(product => {
             const draft = drafts[product.code] || { priceUzs: String(product.price_uzs), durationDays: String(product.duration_days), active: product.active }
+            const fulfillmentPlanned = product.metadata?.availability === 'planned'
             const unchanged = Number(draft.priceUzs) === Number(product.price_uzs) && Number(draft.durationDays) === product.duration_days && draft.active === product.active
             return <article key={product.code} className="rounded-2xl border border-slate-200 p-4">
               <div className="flex items-start justify-between gap-3">
@@ -184,8 +186,8 @@ export default function MonetizationPricingPage() {
                 <label className="block"><span className="mb-1 block text-xs font-bold text-slate-500">{t('Muddat (kun)', 'Срок (дней)')}</span><input type="number" min="1" max="3650" step="1" value={draft.durationDays} onChange={e => change(product.code, { durationDays: e.target.value })} className="w-full rounded-xl border border-slate-200 px-3 py-3 font-bold outline-none focus:border-emerald-500" /></label>
               </div>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-                <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={draft.active} onChange={e => change(product.code, { active: e.target.checked })} className="h-4 w-4 accent-emerald-600" />{t('Tarifni faollashtirish', 'Активировать тариф')}</label>
-                <button onClick={() => void save(product)} disabled={saving === product.code || data.auditReady === false || unchanged} className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600">{saving === product.code ? t('Saqlanmoqda…', 'Сохранение…') : unchanged ? t('O‘zgarish yo‘q', 'Нет изменений') : t('O‘zgarishlarni saqlash', 'Сохранить изменения')}</button>
+                <div><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={draft.active} disabled={fulfillmentPlanned} onChange={e => change(product.code, { active: e.target.checked })} className="h-4 w-4 accent-emerald-600 disabled:opacity-40" />{t('Tarifni faollashtirish', 'Активировать тариф')}</label>{fulfillmentPlanned && <p className="mt-1 text-xs text-amber-700">{t('Xizmat bajarilishi ishlab chiqilmoqda. Hozircha tarifni faollashtirib bo‘lmaydi.', 'Механизм услуги ещё разрабатывается. Пока тариф нельзя активировать.')}</p>}</div>
+                <button onClick={() => void save(product)} disabled={saving === product.code || data.auditReady === false || unchanged || (fulfillmentPlanned && draft.active)} className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600">{saving === product.code ? t('Saqlanmoqda…', 'Сохранение…') : unchanged ? t('O‘zgarish yo‘q', 'Нет изменений') : t('O‘zgarishlarni saqlash', 'Сохранить изменения')}</button>
               </div>
             </article>
           })}
