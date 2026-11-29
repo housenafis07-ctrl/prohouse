@@ -13,6 +13,11 @@ test('Telegram listing photo album is a single post with clickable listing and m
   assert.match(cron, /listing-location/)
   assert.doesNotMatch(cron, /await telegram\('sendMessage',[\s\S]*?Batafsil ma’lumot va e’lon egasi bilan bog‘lanish/)
   assert.match(detail, /id="listing-location"/)
+  assert.match(cron, /Ipotekaga hisoblash/)
+  assert.match(cron, /Bron qilish/)
+  assert.match(cron, /market=\$\{mortgageMarket\}&listingId=/)
+  assert.match(cron, /#booking-calendar/)
+  assert.match(detail, /id="booking-calendar"/)
 })
 
 test('paid listing copy uses actual line breaks and city-before-district address order', () => {
@@ -22,6 +27,8 @@ test('paid listing copy uses actual line breaks and city-before-district address
   assert.match(migration, /🛏 Xonalar/)
   assert.match(migration, /📐 Maydon/)
   assert.match(migration, /📍 Manzil/)
+  assert.match(migration, /🏦 Ipotekaga mumkin/)
+  assert.doesNotMatch(migration, /Ipotekaga mos/)
   assert.doesNotMatch(migration, /E'\\\\n/)
 })
 
