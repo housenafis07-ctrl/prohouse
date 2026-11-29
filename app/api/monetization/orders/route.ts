@@ -12,6 +12,7 @@ export async function POST(request: NextRequest) {
     const productCode = typeof body.productCode === 'string' ? body.productCode.trim() : ''
     const listingId = typeof body.listingId === 'string' && body.listingId.trim() ? body.listingId.trim() : null
     const quantity = Number.isInteger(body.quantity) ? body.quantity : 1
+    const scheduledAtInput = typeof body.scheduledAt === 'string' ? body.scheduledAt : null
     const idempotencyKey = typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
       ? body.idempotencyKey.trim().slice(0, 128)
       : crypto.randomUUID()
@@ -59,6 +60,21 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = serviceClient()
+    if (productCode === 'telegram_channel_post' && scheduledAtInput) {
+      const scheduledMs = Date.parse(scheduledAtInput)
+      const now = Date.now()
+      if (!Number.isFinite(scheduledMs) || scheduledMs < now + 5 * 60 * 1000 || scheduledMs > now + 30 * 24 * 60 * 60 * 1000) {
+        return NextResponse.json({ error: 'INVALID_TELEGRAM_SCHEDULE' }, { status: 400 })
+      }
+      const { data: item, error: itemError } = await admin.from('monetization_order_items')
+        .select('id,metadata').eq('order_id', orderId).eq('product_code', productCode).maybeSingle()
+      if (itemError) throw itemError
+      if (!item) return NextResponse.json({ error: 'ORDER_ITEM_NOT_FOUND' }, { status: 500 })
+      const { error: metadataError } = await admin.from('monetization_order_items')
+        .update({ metadata: { ...(item.metadata || {}), scheduled_at: new Date(scheduledMs).toISOString(), scheduled_timezone: 'Asia/Tashkent' } })
+        .eq('id', item.id).eq('order_id', orderId)
+      if (metadataError) throw metadataError
+    }
     const { data: order, error: fetchError } = await admin.from('monetization_orders')
       .select('id,status,subtotal_uzs,currency,provider,provider_order_id,idempotency_key,created_at,updated_at')
       .eq('id', orderId)
