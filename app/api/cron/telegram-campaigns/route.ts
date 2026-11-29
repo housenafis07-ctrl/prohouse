@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serviceClient } from '@/utils/admin/auth'
+import { notifyTelegramMonetizationPublication } from '@/utils/telegram/monetization-notices'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -218,6 +219,7 @@ async function dispatch(request: Request) {
       if (campaign.destination === 'channel') {
         const chatId = String(campaign.channel_chat_id || process.env.TELEGRAM_MARKETING_CHANNEL_ID || '')
         if (!chatId) throw new Error('TELEGRAM_MARKETING_CHANNEL_ID sozlanmagan')
+        const result = await sendCampaignMessage(chatId, campaign, db)
         const { error: deliveryError } = await db.from('telegram_broadcast_deliveries').insert({
           campaign_id: campaign.id, telegram_id: chatId, status: 'sent',
           telegram_message_id: Number(result?.message_id || 0) || null,
@@ -252,12 +254,22 @@ async function dispatch(request: Request) {
           }
         }
       }
+      const finalStatus = failed && !sent ? 'failed' : 'sent'
       await db.from('telegram_broadcast_campaigns').update({
-        status: failed && !sent ? 'failed' : 'sent',
+        status: finalStatus,
         sent_count: sent, delivered_count: sent,
         recipient_count: campaign.destination === 'channel' ? 1 : sent + failed,
         failed_count: failed, finished_at: new Date().toISOString(),
       }).eq('id', campaign.id)
+      if (campaign.destination === 'channel' && campaign.monetization_order_item_id) {
+        const { data: delivery } = await db.from('telegram_broadcast_deliveries')
+          .select('telegram_message_id').eq('campaign_id', campaign.id)
+          .eq('status', 'sent').order('created_at', { ascending: false }).limit(1).maybeSingle()
+        const postUrl = delivery?.telegram_message_id
+          ? 'https://t.me/royal_house_uz/' + delivery.telegram_message_id
+          : 'https://t.me/royal_house_uz'
+        await notifyTelegramMonetizationPublication(db, campaign.id, finalStatus, postUrl)
+      }
       results.push({ id: campaign.id, sent, failed })
     } catch (campaignError) {
       const errorText = campaignError instanceof Error ? campaignError.message : 'Kampaniya yuborilmadi'
@@ -266,6 +278,9 @@ async function dispatch(request: Request) {
         status: 'failed', failed_count: Math.max(1, failed), sent_count: sent,
         finished_at: new Date().toISOString(),
       }).eq('id', campaign.id)
+      if (campaign.destination === 'channel' && campaign.monetization_order_item_id) {
+        await notifyTelegramMonetizationPublication(db, campaign.id, 'failed', null, errorText)
+      }
       results.push({ id: campaign.id, sent, failed: Math.max(1, failed) })
     }
   }
