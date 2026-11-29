@@ -198,7 +198,7 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
       listingForCta = data
     }
     const isDachaListing = listingForCta?.taxonomy_code === 'rent_dacha' ||
-      listingForCta?.listing_type === 'daily'
+      ['dacha', 'cottage', 'villa'].includes(String(listingForCta?.property_type || '').toLowerCase())
     const isMortgageEligibleSale = listingForCta?.is_mortgage_available === true &&
       !['rent', 'ijara', 'daily'].includes(String(listingForCta?.listing_type || '').toLowerCase()) &&
       listingForCta?.taxonomy_code !== 'rent_dacha'
