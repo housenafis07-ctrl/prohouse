@@ -101,6 +101,7 @@ async function handleMonetization(admin: ReturnType<typeof serviceClient>, param
     return response(params, CLICK_TRANSACTION_NOT_FOUND, 'Transaction not found')
   }
   if (attempt.status === 'paid') {
+    await notifyTelegramMonetizationPayment(admin, attempt.order_id)
     return response(params, CLICK_ALREADY_PAID, 'Already paid', { merchant_confirm_id: attempt.provider_prepare_id })
   }
   if (params.get('error') !== '0') {
