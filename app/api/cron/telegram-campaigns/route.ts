@@ -109,28 +109,69 @@ function cleanTelegramText(value: unknown) {
   return String(value ?? '').replace(/\\r\\n|\\n|\\r/g, '\n').replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').trim()
 }
 
+function truncateAtWordBoundary(value: string, maxLength: number) {
+  const chars = Array.from(value)
+  if (chars.length <= maxLength) return value
+  const candidate = chars.slice(0, Math.max(1, maxLength - 1)).join('')
+  const boundary = candidate.lastIndexOf(' ')
+  return (boundary > Math.floor(maxLength * 0.55) ? candidate.slice(0, boundary) : candidate).trimEnd() + '…'
+}
+
+function localizedPropertyType(value: unknown) {
+  const key = cleanTelegramText(value).toLowerCase().replace(/[ -]+/g, '_')
+  const labels: Record<string, string> = {
+    house: 'Hovli uy',
+    private_house: 'Hovli uy',
+    apartment: 'Kvartira',
+    flat: 'Kvartira',
+    new_building: 'Yangi qurilgan uy',
+    commercial: 'Tijorat binosi',
+    land: 'Yer uchastkasi',
+    dacha: 'Dacha',
+    cottage: 'Kottej',
+    villa: 'Villa',
+  }
+  return labels[key] || cleanTelegramText(value).replace(/_/g, ' ')
+}
+
 function formatPaidListingMessage(listing: any) {
-  const isRent = ['rent', 'ijara'].includes(String(listing.listing_type || '').toLowerCase())
-  const location = [listing.city, listing.district, listing.neighborhood, listing.address].map(cleanTelegramText).filter(Boolean).join(', ')
+  const listingType = String(listing.listing_type || '').toLowerCase()
+  const taxonomyCode = String(listing.taxonomy_code || '').toLowerCase()
+  const propertyType = String(listing.property_type || '').toLowerCase()
+  const isRent = ['rent', 'ijara', 'daily'].includes(listingType) || taxonomyCode.startsWith('rent_')
+  const isDacha = taxonomyCode === 'rent_dacha' || ['dacha', 'cottage', 'villa'].includes(propertyType)
+  const location = [listing.city, listing.district, listing.neighborhood, listing.address]
+    .map(cleanTelegramText).filter(Boolean).join(', ')
   const price = Number(listing.price)
-  const unit = String(listing.currency || 'UZS').toUpperCase() === 'UZS' ? 'so‘m' : String(listing.currency).toUpperCase()
-  const formattedPrice = Number.isFinite(price) && price > 0 ? new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(price).replace(/,/g, ' ') + ' ' + unit : ''
+  const currency = String(listing.currency || 'UZS').toUpperCase()
+  const unit = currency === 'UZS' ? 'so‘m' : currency
+  const formattedPrice = Number.isFinite(price) && price > 0
+    ? new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 2 }).format(price) + ' ' + unit
+    : ''
+
   const details = [
-    cleanTelegramText(listing.property_type) ? '🏘 Mulk turi: ' + cleanTelegramText(listing.property_type) : '',
+    !isRent && propertyType ? '🏘 Mulk turi: ' + localizedPropertyType(propertyType) : '',
     listing.rooms != null ? '🛏 Xonalar: ' + listing.rooms : '',
     listing.area_m2 != null ? '📐 Maydon: ' + listing.area_m2 + ' m²' : '',
     listing.floor != null ? '🏢 Qavat: ' + listing.floor + (listing.floors_total != null ? '/' + listing.floors_total : '') : '',
-    listing.is_mortgage_available === true ? '🏦 Ipotekaga mos' : '',
+    !isRent && listing.is_mortgage_available === true ? '🏦 Ipotekaga mumkin' : '',
   ].filter(Boolean)
-  const description = cleanTelegramText(listing.description).replace(/\n+/g, ' ').slice(0, 350)
-  return [
-    isRent ? '🔑 Ijaraga beriladi' : '🏠 Sotiladi',
+
+  const rawDescription = cleanTelegramText(listing.description).replace(/\n+/g, ' ')
+  const description = truncateAtWordBoundary(rawDescription, 300)
+  const heading = isRent
+    ? (isDacha ? '🏡 Dacha ijaraga beriladi' : '🔑 Ijaraga beriladi')
+    : '🏠 Sotiladi'
+
+  const lines = [
+    heading,
     formattedPrice ? '💰 Narxi: ' + formattedPrice : '',
     ...details,
     location ? '📍 Manzil: ' + location : '',
     description ? '📝 ' + description : '',
     '🌐 RoyalHouse.uz orqali joylashtirildi',
-  ].filter(Boolean).join('\n')
+  ].filter(Boolean)
+  return lines.join('\n')
 }
 
 async function preparePaidListingCampaign(campaign: any, db: any) {
@@ -152,7 +193,7 @@ async function preparePaidListingCampaign(campaign: any, db: any) {
   }
   if (!item.listing_id) throw new Error('Telegram e’lonining listing_id qiymati topilmadi.')
   const { data: listing, error: listingError } = await db.from('listings')
-    .select('id,title,description,listing_type,property_type,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,address,is_mortgage_available,status')
+    .select('id,title,description,listing_type,property_type,taxonomy_code,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,address,is_mortgage_available,status')
     .eq('id', item.listing_id).maybeSingle()
   if (listingError || !listing || listing.status !== 'active') throw new Error('Telegram uchun faol e’lon ma’lumotlari topilmadi.')
   return { campaign: { ...campaign, title: cleanTelegramText(listing.title) || campaign.title, message: formatPaidListingMessage(listing) }, deferred: false }
@@ -161,12 +202,14 @@ async function preparePaidListingCampaign(campaign: any, db: any) {
 function captionWithLinks(text: string, links: string) {
   const remaining = Math.max(0, 1024 - links.length - (links ? 2 : 0))
   const normalized = cleanTelegramText(text)
-  let shortened = normalized.length > remaining ? normalized.slice(0, Math.max(0, remaining - 1)).trimEnd() : normalized
-  if (shortened !== normalized) {
-    // Never leave an incomplete HTML entity or tag in the Telegram caption.
-    shortened = shortened.replace(/<[^>]*$/, '').replace(/&[^;\s]*$/, '') + '…'
-  }
-  return [shortened, links].filter(Boolean).join('\n\n')
+  if (normalized.length <= remaining) return [normalized, links].filter(Boolean).join('\n\n')
+
+  // Telegram media captions are limited to 1024 characters. Cut only at a
+  // word boundary so a description never ends in the middle of a word.
+  const candidate = normalized.slice(0, Math.max(1, remaining - 1))
+  const boundary = candidate.lastIndexOf(' ')
+  const safeText = (boundary > Math.floor(remaining * 0.55) ? candidate.slice(0, boundary) : candidate).trimEnd()
+  return [safeText + '…', links].filter(Boolean).join('\n\n')
 }
 async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
   const text = `<b>${escapeHtml(cleanTelegramText(campaign.title || ''))}</b>\n\n${escapeHtml(cleanTelegramText(campaign.message || ''))}`
