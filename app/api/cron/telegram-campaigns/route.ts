@@ -120,20 +120,22 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
   const mediaUrls = await Promise.all(rawMediaUrls.map((url) => resolveCampaignMediaUrl(url, db)))
 
   if (campaign.destination === 'channel' && mediaUrls.length > 1) {
+    // Telegram albums cannot carry reply_markup. Put both the listing and map
+    // links into the first photo caption so the entire promotion is one post.
+    const safeListingUrl = /^https:\/\/royalhouse\.uz\//i.test(buttonUrl) ? buttonUrl : ''
+    const mapUrl = safeListingUrl ? `${safeListingUrl}#listing-location` : ''
+    const links = [
+      mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
+      safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
+    ].filter(Boolean).join('  |  ')
+    const caption = [text, links].filter(Boolean).join('\n\n').slice(0, 1024)
     const media = mediaUrls.map((url, index) => ({
       type: 'photo',
       media: url,
-      ...(index === 0 ? { caption: text.slice(0, 1024), parse_mode: 'HTML' } : {}),
+      ...(index === 0 ? { caption, parse_mode: 'HTML' } : {}),
     }))
     const album = await telegram('sendMediaGroup', { chat_id: chatId, media })
     const firstMessageId = Array.isArray(album) ? Number(album[0]?.message_id || 0) : 0
-    if (buttonText && buttonUrl) {
-      await telegram('sendMessage', {
-        chat_id: chatId,
-        text: 'Batafsil ma’lumot va e’lon egasi bilan bog‘lanish:',
-        reply_markup: { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] },
-      })
-    }
     return { message_id: firstMessageId }
   }
   if (mediaUrl && mediaType) {
