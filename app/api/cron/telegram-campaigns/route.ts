@@ -187,9 +187,34 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
     // links into the first photo caption so the entire promotion is one post.
     const safeListingUrl = /^https:\/\/royalhouse\.uz\//i.test(buttonUrl) ? buttonUrl : ''
     const mapUrl = safeListingUrl ? `${safeListingUrl}#listing-location` : ''
+    const listingIdMatch = safeListingUrl.match(/^https:\\/\\/royalhouse\\.uz\\/listings\\/([0-9a-f-]{36})(?:[#?]|$)/i)
+    let listingForCta: any = null
+    if (listingIdMatch) {
+      const { data } = await db.from('listings')
+        .select('id,listing_type,property_type,taxonomy_code,is_mortgage_available')
+        .eq('id', listingIdMatch[1])
+        .eq('status', 'active')
+        .maybeSingle()
+      listingForCta = data
+    }
+    const isDachaListing = listingForCta?.taxonomy_code === 'rent_dacha' ||
+      listingForCta?.listing_type === 'daily'
+    const isMortgageEligibleSale = listingForCta?.is_mortgage_available === true &&
+      !['rent', 'ijara', 'daily'].includes(String(listingForCta?.listing_type || '').toLowerCase()) &&
+      listingForCta?.taxonomy_code !== 'rent_dacha'
+    const mortgageMarket = listingForCta?.listing_type === 'new_building' ||
+      listingForCta?.property_type === 'new_building' ? 'primary' : 'secondary'
+    const mortgageUrl = safeListingUrl && isMortgageEligibleSale
+      ? `https://royalhouse.uz/ipoteka/kalkulyator?market=${mortgageMarket}&listingId=${encodeURIComponent(listingIdMatch?.[1] || '')}`
+      : ''
+    const bookingUrl = safeListingUrl && isDachaListing
+      ? `${safeListingUrl.split('#')[0]}#booking-calendar`
+      : ''
     const links = [
       mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
-      safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
+      safeListingUrl ? `🏠 <a href="${safeListingUrl.split('#')[0]}">Batafsil ma’lumot</a>` : '',
+      mortgageUrl ? `🧮 <a href="${mortgageUrl}">Ipotekaga hisoblash</a>` : '',
+      bookingUrl ? `📅 <a href="${bookingUrl}">Bron qilish</a>` : '',
     ].filter(Boolean).join('  |  ')
     const caption = captionWithLinks(text, links)
     const media = mediaUrls.map((url, index) => ({
