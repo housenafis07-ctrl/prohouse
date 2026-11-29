@@ -122,7 +122,7 @@ function formatPaidListingMessage(listing: any) {
     listing.floor != null ? '🏢 Qavat: ' + listing.floor + (listing.floors_total != null ? '/' + listing.floors_total : '') : '',
     listing.is_mortgage_available === true ? '🏦 Ipotekaga mos' : '',
   ].filter(Boolean)
-  const description = cleanTelegramText(listing.description).replace(/\n+/g, ' ')
+  const description = cleanTelegramText(listing.description).replace(/\n+/g, ' ').slice(0, 350)
   return [
     isRent ? '🔑 Ijaraga beriladi' : '🏠 Sotiladi',
     formattedPrice ? '💰 Narxi: ' + formattedPrice : '',
@@ -161,7 +161,11 @@ async function preparePaidListingCampaign(campaign: any, db: any) {
 function captionWithLinks(text: string, links: string) {
   const remaining = Math.max(0, 1024 - links.length - (links ? 2 : 0))
   const normalized = cleanTelegramText(text)
-  const shortened = normalized.length > remaining ? normalized.slice(0, Math.max(0, remaining - 1)).trimEnd() + '…' : normalized
+  let shortened = normalized.length > remaining ? normalized.slice(0, Math.max(0, remaining - 1)).trimEnd() : normalized
+  if (shortened !== normalized) {
+    // Never leave an incomplete HTML entity or tag in the Telegram caption.
+    shortened = shortened.replace(/<[^>]*$/, '').replace(/&[^;\s]*$/, '') + '…'
+  }
   return [shortened, links].filter(Boolean).join('\n\n')
 }
 async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
