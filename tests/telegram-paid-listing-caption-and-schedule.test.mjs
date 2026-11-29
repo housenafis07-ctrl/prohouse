@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 const cron = readFileSync('app/api/cron/telegram-campaigns/route.ts', 'utf8')
 const checkout = readFileSync('app/account/monetization/checkout/page.tsx', 'utf8')
 const orders = readFileSync('app/api/monetization/orders/route.ts', 'utf8')
+const migration = readFileSync('supabase/migrations/20261130160000_fix_telegram_listing_copy_and_add_channel_monetization.sql', 'utf8')
 
 test('paid channel promotions preserve the title and message stored in the campaign', () => {
   assert.doesNotMatch(cron, /preparePaidListingCampaign/)
