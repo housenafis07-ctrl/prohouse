@@ -106,7 +106,7 @@ async function resolveCampaignMediaUrl(value: string, db: any) {
 }
 
 async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
-  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\\n\\n${escapeHtml(String(campaign.message || ''))}`
+  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\n\n${escapeHtml(String(campaign.message || ''))}`
   const buttonText = String(campaign.button_text || '')
   const buttonUrl = String(campaign.button_url || '')
   const replyMarkup = buttonText && buttonUrl ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined
