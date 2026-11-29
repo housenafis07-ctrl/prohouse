@@ -43,6 +43,15 @@ type Order = {
   created_at: string
 }
 
+type Publication = {
+  listingTitle: string | null
+  scheduledAt: string | null
+  timezone: string
+  campaignStatus: string | null
+  publishedAt: string | null
+  channelUrl: string
+}
+
 function ClickLogo() {
   return <img src="/payments/click.svg" alt="Click" className="h-12 w-24 object-contain" />
 }
@@ -74,6 +83,7 @@ export default function MonetizationCheckoutPage() {
   const [submitting, setSubmitting] = useState(false)
   const [paying, setPaying] = useState<'click' | 'payme' | null>(null)
   const [order, setOrder] = useState<Order | null>(null)
+  const [publication, setPublication] = useState<Publication | null>(null)
   const [error, setError] = useState('')
   const [listingLoadError, setListingLoadError] = useState('')
   const [success, setSuccess] = useState('')
@@ -163,12 +173,29 @@ export default function MonetizationCheckoutPage() {
       if (requestedOrderId && orderResponse) {
         const payload = orderResponse.ok ? await orderResponse.json() : null
         if (payload?.order) setOrder(payload.order as Order)
+        if (payload?.publication) setPublication(payload.publication as Publication)
       }
 
       setLoading(false)
     })()
   }, [lang])
 
+  useEffect(() => {
+    if (!order?.id || (order.status === 'paid' && publication?.campaignStatus !== 'queued' && publication?.campaignStatus !== 'sending')) return
+    let stopped = false
+    const refreshOrder = async () => {
+      try {
+        const response = await fetch('/api/monetization/orders/' + encodeURIComponent(order.id), { cache: 'no-store' })
+        if (!response.ok) return
+        const payload = await response.json()
+        if (stopped) return
+        if (payload?.order) setOrder(payload.order as Order)
+        if (payload?.publication) setPublication(payload.publication as Publication)
+      } catch { /* Keep checkout usable after a transient status error. */ }
+    }
+    const timer = window.setInterval(() => void refreshOrder(), 4000)
+    return () => { stopped = true; window.clearInterval(timer) }
+  }, [order?.id, order?.status, publication?.campaignStatus])
   const product = useMemo(() => products.find((item) => item.code === productCode) || null, [products, productCode])
   const needsListing = !!product && ['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '')
 
@@ -209,6 +236,10 @@ export default function MonetizationCheckoutPage() {
       const data = await response.json()
       if (!response.ok) throw new Error(data?.error || t('orderCreateFailed'))
       setOrder(data.order as Order)
+      setPublication(null)
+      const nextUrl = new URL(window.location.href)
+      nextUrl.searchParams.set('orderId', data.order.id)
+      window.history.replaceState({}, '', nextUrl.toString())
     } catch (err) {
       setError(err instanceof Error ? err.message : t('orderCreateFailed'))
     } finally {
@@ -281,6 +312,26 @@ export default function MonetizationCheckoutPage() {
           </div>
         </header>
 
+
+        {order?.status === 'paid' && <section className="mt-5 rounded-[2rem] border border-emerald-200 bg-emerald-50 p-5 shadow-sm sm:p-7">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white">✓</div>
+            <div className="min-w-0">
+              <h2 className="text-xl font-black text-emerald-950">{lang === 'ru' ? 'Оплата успешно завершена' : 'To‘lov muvaffaqiyatli amalga oshirildi!'}</h2>
+              <p className="mt-2 text-sm leading-6 text-emerald-900">{lang === 'ru' ? 'Ваше объявление будет опубликовано в выбранное время в Telegram-канале @Royal_house_uz.' : 'E’loningiz tanlangan vaqtda @Royal_house_uz Telegram kanalida joylashtiriladi.'}</p>
+            </div>
+          </div>
+          <div className="mt-5 grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2">
+            <div><div className="text-xs font-bold text-slate-500">{lang === 'ru' ? 'Объявление' : 'E’lon'}</div><div className="mt-1 font-bold text-slate-900">{publication?.listingTitle || selectedListing?.title || (lang === 'ru' ? 'Ваше объявление' : 'Sizning e’loningiz')}</div></div>
+            <div><div className="text-xs font-bold text-slate-500">{lang === 'ru' ? 'Время публикации' : 'Joylashtirish vaqti'}</div><div className="mt-1 font-bold text-slate-900">{publication?.scheduledAt ? new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'uz-UZ', { timeZone: 'Asia/Tashkent', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(publication.scheduledAt)) : (lang === 'ru' ? 'Сразу после оплаты' : 'To‘lovdan so‘ng imkon qadar tez')}</div></div>
+            <div className="sm:col-span-2"><div className="text-xs font-bold text-slate-500">{lang === 'ru' ? 'Статус публикации' : 'Joylashtirish holati'}</div><div className="mt-1 font-bold text-emerald-800">{publication?.campaignStatus === 'sent' ? (lang === 'ru' ? 'Опубликовано в канале' : 'Kanalga joylashtirildi') : publication?.campaignStatus === 'failed' ? (lang === 'ru' ? 'Ошибка отправки — проверяется администратором' : 'Yuborishda xatolik — administrator tekshirmoqda') : (lang === 'ru' ? 'Запланировано — ожидает публикации' : 'Rejalashtirildi — navbatda')}</div></div>
+          </div>
+          <div className="mt-4 flex flex-wrap gap-3">
+            <a href={publication?.channelUrl || 'https://t.me/royal_house_uz'} target="_blank" rel="noreferrer" className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-black text-white">{lang === 'ru' ? 'Открыть Telegram-канал' : 'Telegram kanalni ochish'}</a>
+            <Link href="/account/listings" className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-black text-emerald-900">{lang === 'ru' ? 'Мои объявления' : 'E’lonlarim'}</Link>
+          </div>
+        </section>}
+
         {needsListing ? <section className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_360px]">
           <div className="rounded-[2rem] bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-7">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><div><h2 className="text-xl font-black text-slate-950">1. {lang === 'ru' ? 'Ваши объявления' : 'Sizning e’lonlaringiz'}</h2><p className="mt-1 text-sm text-slate-500">{lang === 'ru' ? `${listings.length} объявлений доступно для продвижения` : `${listings.length} ta e’lonni ilgari surish mumkin`}</p></div><div className="relative w-full sm:max-w-xs"><span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">⌕</span><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={lang === 'ru' ? 'Поиск по названию или району...' : 'Nomi yoki tumani bo‘yicha qidiring...'} className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm font-semibold outline-none transition focus:border-emerald-500 focus:bg-white" /></div></div>
@@ -305,11 +356,11 @@ export default function MonetizationCheckoutPage() {
             {product?.code === 'telegram_channel_post' && <div className="mt-5 rounded-2xl border border-white/15 bg-white/5 p-4"><label htmlFor="telegram-schedule" className="block text-sm font-black">{lang === 'ru' ? 'Время публикации' : 'E’lon chiqish vaqti'}</label><p className="mt-1 text-xs leading-5 text-slate-300">{lang === 'ru' ? 'Оставьте пустым для публикации сразу после оплаты.' : 'Darhol joylashtirish uchun bo‘sh qoldiring. Sana-vaqt Toshkent vaqti bo‘yicha.'}</p><input id="telegram-schedule" type="datetime-local" value={scheduledAt} min={tashkentDateTimeLocal(5 * 60 * 1000)} max={tashkentDateTimeLocal(30 * 24 * 60 * 60 * 1000)} onChange={(event) => { setScheduledAt(event.target.value); setOrder(null) }} className="mt-3 w-full rounded-xl border border-white/20 bg-slate-900 px-3 py-3 text-sm font-semibold text-white" /></div>}
             {product && <div className="mt-5 border-t border-white/10 pt-5"><div className="flex items-end justify-between"><span className="text-sm text-slate-400">{t('total')}</span><b className="text-2xl">{money(product.price_uzs)}</b></div>{success && <div className="mt-4 rounded-xl bg-emerald-500/15 p-3 text-sm font-bold text-emerald-200">{success}</div>}{!success && !order && <><button type="button" disabled={submitting || !listingId || !selectedListing?.is_promotable} onClick={() => void createOrder()} className="mt-5 w-full rounded-2xl bg-emerald-500 px-4 py-4 text-sm font-black text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">{submitting ? t('creatingOrder') : t('createOrder')}</button>{needsListing && walletBalances.bonus_balance > 0 && walletBalances.balance + walletBalances.bonus_balance >= Number(product.price_uzs) && <div className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-500/10 p-4"><p className="text-sm font-bold text-emerald-100">{lang === 'ru' ? 'Бонусный баланс: ' : 'Bonus balansi: '}{money(walletBalances.bonus_balance)}</p><p className="mt-1 text-xs leading-5 text-slate-300">{lang === 'ru' ? 'Бонус сначала списывается на продвижение; остаток при необходимости списывается с основного счёта.' : 'Avval bonus balansi ishlatiladi, yetmagan qismi bo‘lsa asosiy balansdan yechiladi.'}</p><button type="button" disabled={usingBonus || !listingId || !selectedListing?.is_promotable} onClick={() => void buyWithPromotionBonus()} className="mt-3 w-full rounded-xl bg-white px-4 py-3 text-sm font-black text-emerald-800 disabled:opacity-50">{usingBonus ? (lang === 'ru' ? 'Оплата…' : 'To‘lanmoqda…') : (lang === 'ru' ? 'Оплатить бонусом' : 'Bonus bilan to‘lash')}</button></div>}</>}{success && <Link href="/account/listings" className="mt-4 block rounded-xl bg-emerald-500 px-4 py-3 text-center text-sm font-black text-white">{lang === 'ru' ? 'Вернуться к объявлениям' : 'E’lonlarimga qaytish'}</Link>}</div>}
 
-            {order && <div className="mt-5 rounded-3xl bg-white p-4 text-slate-950"><div className="font-black">{t('paymentMethod')}</div><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">{clickEnabled && <button type="button" onClick={() => void startPayment('click')} disabled={!!paying} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-blue-400 disabled:opacity-60"><div className="text-center font-black">Click</div><ClickLogo /></button>}<button type="button" onClick={() => void startPayment('payme')} disabled={!!paying} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-emerald-400 disabled:opacity-60"><div className="text-center font-black">Payme</div><PaymeLogo /></button></div></div>}
+            {order && order.status !== 'paid' && <div className="mt-5 rounded-3xl bg-white p-4 text-slate-950"><div className="font-black">{t('paymentMethod')}</div><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">{clickEnabled && <button type="button" onClick={() => void startPayment('click')} disabled={!!paying} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-blue-400 disabled:opacity-60"><div className="text-center font-black">Click</div><ClickLogo /></button>}<button type="button" onClick={() => void startPayment('payme')} disabled={!!paying} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-emerald-400 disabled:opacity-60"><div className="text-center font-black">Payme</div><PaymeLogo /></button></div></div>}
             {error && <div className="mt-4 rounded-2xl bg-red-500/10 p-3 text-sm font-semibold text-red-200">{error}</div>}
           </aside>
         </section> : (
-          <section className="mx-auto mt-6 max-w-3xl rounded-[2rem] bg-white p-7 shadow-sm ring-1 ring-slate-200"><h2 className="text-xl font-black">{lang === 'ru' ? 'Услуга готова к оформлению' : 'Xizmat buyurtma qilishga tayyor'}</h2><p className="mt-2 text-sm text-slate-500">{lang === 'ru' ? 'Для этого продукта выбор объявления не требуется.' : 'Bu xizmat uchun alohida e’lon tanlash shart emas.'}</p><div className="mt-6 flex items-center justify-between rounded-2xl bg-slate-50 p-5"><div><div className="font-black">{product ? pickLocalized(lang, product.name, product.name_ru) : '—'}</div><div className="mt-1 text-sm text-slate-500">{product ? money(product.price_uzs) : '—'}</div></div>{product && !order && <button type="button" disabled={submitting} onClick={() => void createOrder()} className="rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-black text-white">{submitting ? t('creatingOrder') : t('createOrder')}</button>}</div>{order && <div className="mt-5 rounded-2xl bg-slate-900 p-5 text-white"><div className="font-black">{t('paymentMethod')}</div><div className="mt-4 grid gap-3 sm:grid-cols-2">{clickEnabled && <button type="button" onClick={() => void startPayment('click')} disabled={!!paying} className="rounded-2xl bg-white p-3 text-slate-950">Click<ClickLogo /></button>}<button type="button" onClick={() => void startPayment('payme')} disabled={!!paying} className="rounded-2xl bg-white p-3 text-slate-950">Payme<PaymeLogo /></button></div></div>}</section>
+          <section className="mx-auto mt-6 max-w-3xl rounded-[2rem] bg-white p-7 shadow-sm ring-1 ring-slate-200"><h2 className="text-xl font-black">{lang === 'ru' ? 'Услуга готова к оформлению' : 'Xizmat buyurtma qilishga tayyor'}</h2><p className="mt-2 text-sm text-slate-500">{lang === 'ru' ? 'Для этого продукта выбор объявления не требуется.' : 'Bu xizmat uchun alohida e’lon tanlash shart emas.'}</p><div className="mt-6 flex items-center justify-between rounded-2xl bg-slate-50 p-5"><div><div className="font-black">{product ? pickLocalized(lang, product.name, product.name_ru) : '—'}</div><div className="mt-1 text-sm text-slate-500">{product ? money(product.price_uzs) : '—'}</div></div>{product && !order && <button type="button" disabled={submitting} onClick={() => void createOrder()} className="rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-black text-white">{submitting ? t('creatingOrder') : t('createOrder')}</button>}</div>{order && order.status !== 'paid' && <div className="mt-5 rounded-2xl bg-slate-900 p-5 text-white"><div className="font-black">{t('paymentMethod')}</div><div className="mt-4 grid gap-3 sm:grid-cols-2">{clickEnabled && <button type="button" onClick={() => void startPayment('click')} disabled={!!paying} className="rounded-2xl bg-white p-3 text-slate-950">Click<ClickLogo /></button>}<button type="button" onClick={() => void startPayment('payme')} disabled={!!paying} className="rounded-2xl bg-white p-3 text-slate-950">Payme<PaymeLogo /></button></div></div>}</section>
         )}
       </div>
     </main>
