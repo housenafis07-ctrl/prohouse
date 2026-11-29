@@ -24,3 +24,12 @@ test('paid listing copy uses actual line breaks and city-before-district address
   assert.match(migration, /📍 Manzil/)
   assert.doesNotMatch(migration, /E'\\\\n/)
 })
+
+test('scheduled time selected during checkout is carried into the campaign', () => {
+  assert.match(migration, /select id, listing_id, unit_price_uzs, metadata/)
+  assert.match(migration, /v_item\.metadata->>'scheduled_at'/)
+  assert.match(migration, /v_item\.metadata->>'scheduled_timezone'/)
+  assert.match(migration, /coalesce\(nullif\(v_item\.metadata->>'scheduled_at', ''\)::timestamptz, now\(\)\)/)
+  assert.match(cron, /claim_due_telegram_broadcast_campaigns/)
+  assert.match(cron, /join\('\\n\\n'\)/)
+})
