@@ -62,7 +62,7 @@ begin
       case when v_listing.rooms is not null then '🛏 Xonalar: ' || v_listing.rooms::text end,
       case when v_listing.area_m2 is not null then '📐 Maydon: ' || trim(to_char(v_listing.area_m2, 'FM999999990D99')) || ' m²' end,
       case when v_listing.floor is not null then '🏢 Qavat: ' || v_listing.floor::text || coalesce('/' || v_listing.floors_total::text, '') end,
-      case when v_listing.is_mortgage_available is true then '🏦 Ipotekaga mos' end,
+      case when v_listing.is_mortgage_available is true then '🏦 Ipotekaga mumkin' end,
       case when coalesce(v_listing.description, '') <> '' then '📝 ' || regexp_replace(btrim(v_listing.description), '[[:space:]]+', ' ', 'g') end
     );
 
