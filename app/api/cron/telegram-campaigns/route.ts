@@ -128,7 +128,7 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
       mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
       safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
     ].filter(Boolean).join('  |  ')
-    const caption = [text, links].filter(Boolean).join('\\n\\n').slice(0, 1024)
+    const caption = [text, links].filter(Boolean).join('\n\n').slice(0, 1024)
     const media = mediaUrls.map((url, index) => ({
       type: 'photo',
       media: url,
