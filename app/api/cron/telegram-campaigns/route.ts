@@ -124,9 +124,24 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
     // links into the first photo caption so the entire promotion is one post.
     const safeListingUrl = /^https:\/\/royalhouse\.uz\//i.test(buttonUrl) ? buttonUrl : ''
     const mapUrl = safeListingUrl ? `${safeListingUrl}#listing-location` : ''
+    const isDachaListing = campaign.listing_taxonomy_code === 'rent_dacha' ||
+      campaign.listing_type === 'daily'
+    const isMortgageEligibleSale = campaign.is_mortgage_available === true &&
+      !['rent', 'ijara', 'daily'].includes(String(campaign.listing_type || '').toLowerCase()) &&
+      campaign.listing_taxonomy_code !== 'rent_dacha'
+    const mortgageMarket = campaign.listing_type === 'new_building' ||
+      campaign.property_type === 'new_building' ? 'primary' : 'secondary'
+    const mortgageUrl = safeListingUrl && isMortgageEligibleSale
+      ? `https://royalhouse.uz/ipoteka/kalkulyator?market=${mortgageMarket}&listingId=${encodeURIComponent(String(campaign.listing_id || ''))}`
+      : ''
+    const bookingUrl = safeListingUrl && isDachaListing
+      ? `${safeListingUrl.split('#')[0]}#booking-calendar`
+      : ''
     const links = [
       mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
-      safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
+      safeListingUrl ? `🏠 <a href="${safeListingUrl.split('#')[0]}">Batafsil ma’lumot</a>` : '',
+      mortgageUrl ? `🧮 <a href="${mortgageUrl}">Ipotekaga hisoblash</a>` : '',
+      bookingUrl ? `📅 <a href="${bookingUrl}">Bron qilish</a>` : '',
     ].filter(Boolean).join('  |  ')
     const caption = [text, links].filter(Boolean).join('\n\n').slice(0, 1024)
     const media = mediaUrls.map((url, index) => ({
