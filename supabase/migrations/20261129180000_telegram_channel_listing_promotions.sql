@@ -133,7 +133,7 @@ begin
       '💰 Narxi: ' || trim(to_char(v_listing.price, 'FM999999999999990D99')) || ' ' || coalesce(v_listing.currency, 'UZS'),
       case when coalesce(v_details, '') <> '' then E'\\nUmumiy ma’lumot:\\n' || v_details end,
       case when coalesce(v_location, '') <> '' then '📍 Manzil: ' || v_location end,
-      'RoyalHouse.uz orqali joylashtirildi'
+      case when v_listing.status = 'active' then 'RoyalHouse.uz orqali joylashtirildi' else 'E’lon holati o‘zgargani sababli avtomatik joylashtirish to‘xtatildi.' end
     );
 
     insert into public.telegram_broadcast_campaigns (
@@ -145,10 +145,12 @@ begin
       v_message,
       'E’lonni saytda ko‘rish',
       'https://royalhouse.uz/listings/' || v_listing.id::text,
-      'all', 'queued',
+      'all', case when v_listing.status = 'active' then 'queued' else 'failed' end,
       case when jsonb_array_length(v_media) > 0 then v_media->>0 else null end,
       case when jsonb_array_length(v_media) > 0 then 'image' else null end,
-      'channel', 0, 0, null, now(), 'Asia/Tashkent', v_item.id, v_media
+      'channel', 0, 0, null,
+      case when v_listing.status = 'active' then now() else null end,
+      'Asia/Tashkent', v_item.id, v_media
     )
     on conflict (monetization_order_item_id) where monetization_order_item_id is not null
     do nothing;
