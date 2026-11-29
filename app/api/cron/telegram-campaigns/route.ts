@@ -5,7 +5,8 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
 const TELEGRAM_API = 'https://api.telegram.org'
-const MEDIA_PREFIX = `${process.env.NEXT_PUBLIC_SUPABASE_URL || ''}/storage/v1/object/public/telegram-media/`
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
+const MEDIA_PREFIX = SUPABASE_URL ? `${SUPABASE_URL}/storage/v1/object/public/telegram-media/` : ''
 
 function authorized(request: Request) {
   const secret = process.env.CRON_SECRET
@@ -43,7 +44,39 @@ async function sendCampaignMessage(chatId: string, campaign: any) {
   const mediaUrl = String(campaign.media_url || '')
   const mediaType = campaign.media_type === 'image' || campaign.media_type === 'video' ? campaign.media_type : null
 
-  if (mediaUrl && !mediaUrl.startsWith(MEDIA_PREFIX)) throw new Error('Media manzili RoyalHouse Telegram storage manzilidan emas.')
+  const mediaUrls = Array.isArray(campaign.media_urls)
+    ? campaign.media_urls.filter((value: unknown): value is string => typeof value === 'string').slice(0, 10)
+    : []
+  const isAllowedMediaUrl = (value: string) => {
+    try {
+      const url = new URL(value)
+      if (url.protocol !== 'https:') return false
+      if (MEDIA_PREFIX && value.startsWith(MEDIA_PREFIX)) return true
+      const supabaseOrigin = SUPABASE_URL ? new URL(SUPABASE_URL).origin : ''
+      return Boolean(supabaseOrigin && url.origin === supabaseOrigin && url.pathname.includes('/storage/v1/object/public/'))
+    } catch {
+      return false
+    }
+  }
+  if (mediaUrl && !isAllowedMediaUrl(mediaUrl)) throw new Error('Media manzili RoyalHouse Supabase public storage manzilidan emas.')
+  if (campaign.destination === 'channel' && mediaUrls.length > 1) {
+    if (!mediaUrls.every(isAllowedMediaUrl)) throw new Error('Telegram albomida ruxsat etilmagan media manzili bor.')
+    const media = mediaUrls.map((url, index) => ({
+      type: 'photo',
+      media: url,
+      ...(index === 0 ? { caption: text.slice(0, 1024), parse_mode: 'HTML' } : {}),
+    }))
+    const album = await telegram('sendMediaGroup', { chat_id: chatId, media })
+    const firstMessageId = Array.isArray(album) ? Number(album[0]?.message_id || 0) : 0
+    if (buttonText && buttonUrl) {
+      await telegram('sendMessage', {
+        chat_id: chatId,
+        text: 'Batafsil ma’lumot va e’lon egasi bilan bog‘lanish:',
+        reply_markup: { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] },
+      })
+    }
+    return { message_id: firstMessageId }
+  }
   if (mediaUrl && mediaType) {
     const result = await telegram(mediaType === 'image' ? 'sendPhoto' : 'sendVideo', {
       chat_id: chatId,
