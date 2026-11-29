@@ -138,7 +138,7 @@ begin
 
     insert into public.telegram_broadcast_campaigns (
       title, message, button_text, button_url, audience, status,
-      media_url, media_type, destination, recipient_count, delivered_count,
+      media_url, media_type, destination, recipient_count, delivered_count, failed_count, finished_at,
       channel_chat_id, scheduled_at, scheduled_timezone, monetization_order_item_id, media_urls
     ) values (
       coalesce(nullif(v_listing.title, ''), 'Ko‘chmas mulk e’loni'),
@@ -148,7 +148,10 @@ begin
       'all', case when v_listing.status = 'active' then 'queued' else 'failed' end,
       case when jsonb_array_length(v_media) > 0 then v_media->>0 else null end,
       case when jsonb_array_length(v_media) > 0 then 'image' else null end,
-      'channel', 0, 0, null,
+      'channel', 0, 0,
+      case when v_listing.status = 'active' then 0 else 1 end,
+      case when v_listing.status = 'active' then null else now() end,
+      null,
       case when v_listing.status = 'active' then now() else null end,
       'Asia/Tashkent', v_item.id, v_media
     )
