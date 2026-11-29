@@ -7,7 +7,7 @@ export const maxDuration = 60
 const TELEGRAM_API = 'https://api.telegram.org'
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || ''
 const MEDIA_PREFIX = SUPABASE_URL ? `${SUPABASE_URL}/storage/v1/object/public/telegram-media/` : ''
-const LISTING_IMAGE_ROUTE_RE = /^\\/api\\/listing-images\\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
+const LISTING_IMAGE_ROUTE_RE = /^\/api\/listing-images\/([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i
 const LEGACY_LISTING_IMAGE_PREFIX = '/storage/v1/object/public/listing-images/'
 
 function authorized(request: Request) {
@@ -156,7 +156,7 @@ async function resolveCampaignMediaUrl(value: string, db: any) {
 }
 
 async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
-  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\\n\\n${escapeHtml(String(campaign.message || ''))}`
+  const text = `<b>${escapeHtml(String(campaign.title || ''))}</b>\n\n${escapeHtml(String(campaign.message || ''))}`
   const buttonText = String(campaign.button_text || '')
   const buttonUrl = String(campaign.button_url || '')
   const replyMarkup = buttonText && buttonUrl ? { inline_keyboard: [[{ text: buttonText, url: buttonUrl }]] } : undefined
@@ -172,13 +172,13 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
   if (campaign.destination === 'channel' && mediaUrls.length > 1) {
     // Telegram albums cannot carry reply_markup. Put both the listing and map
     // links into the first photo caption so the entire promotion is one post.
-    const safeListingUrl = /^https:\\/\\/royalhouse\\.uz\\//i.test(buttonUrl) ? buttonUrl : ''
+    const safeListingUrl = /^https:\/\/royalhouse\.uz\//i.test(buttonUrl) ? buttonUrl : ''
     const mapUrl = safeListingUrl ? `${safeListingUrl}#listing-location` : ''
     const links = [
       mapUrl ? `📍 <a href="${mapUrl}">Xaritada ko‘rish</a>` : '',
       safeListingUrl ? `🏠 <a href="${safeListingUrl}">Batafsil ma’lumot</a>` : '',
     ].filter(Boolean).join('  |  ')
-    const caption = [text, links].filter(Boolean).join('\\n\\n').slice(0, 1024)
+    const caption = [text, links].filter(Boolean).join('\n\n').slice(0, 1024)
     const media = mediaUrls.map((url, index) => ({
       type: 'photo',
       media: url,
