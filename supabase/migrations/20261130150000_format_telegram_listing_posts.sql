@@ -19,7 +19,7 @@ begin
   if new.status <> 'paid' or old.status = 'paid' then return new; end if;
 
   for v_item in
-    select id, listing_id, unit_price_uzs
+    select id, listing_id, unit_price_uzs, metadata
     from public.monetization_order_items
     where order_id = new.id and product_code = 'telegram_channel_post'
   loop
@@ -90,8 +90,12 @@ begin
       case when v_listing.status = 'active' then 0 else 1 end,
       case when v_listing.status = 'active' then null else now() end,
       null,
-      case when v_listing.status = 'active' then now() else null end,
-      'Asia/Tashkent', v_item.id, v_media
+      case
+        when v_listing.status <> 'active' then null
+        else coalesce(nullif(v_item.metadata->>'scheduled_at', '')::timestamptz, now())
+      end,
+      coalesce(nullif(v_item.metadata->>'scheduled_timezone', ''), 'Asia/Tashkent'),
+      v_item.id, v_media
     )
     on conflict (monetization_order_item_id) where monetization_order_item_id is not null
     do nothing;
