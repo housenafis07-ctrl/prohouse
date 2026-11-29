@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient } from '@/utils/admin/auth'
+import { deliverMonetizationPaymentNotice } from '@/utils/telegram/monetization-payment'
 
 export async function POST(request: NextRequest) {
   const secret = process.env.PAYMENT_WEBHOOK_SECRET
@@ -38,6 +39,7 @@ export async function POST(request: NextRequest) {
     if (status === 'paid') {
       const { error: activationError } = await admin.rpc('activate_monetization_order', { p_order_id: order.id })
       if (activationError) throw activationError
+      await deliverMonetizationPaymentNotice(admin)
     }
 
     return NextResponse.json({ ok: true, status })
