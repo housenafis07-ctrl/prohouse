@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serviceClient } from '@/utils/admin/auth'
+import { notifyTelegramMonetizationPublication } from '@/utils/telegram/monetization-notices'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -117,116 +118,6 @@ function truncateAtWordBoundary(value: string, maxLength: number) {
   return (boundary > Math.floor(maxLength * 0.55) ? candidate.slice(0, boundary) : candidate).trimEnd() + '…'
 }
 
-function localizedPropertyType(value: unknown) {
-  const key = cleanTelegramText(value).toLowerCase().replace(/[ -]+/g, '_')
-  const labels: Record<string, string> = {
-    house: 'Hovli uy',
-    private_house: 'Hovli uy',
-    apartment: 'Kvartira',
-    flat: 'Kvartira',
-    new_building: 'Yangi qurilgan uy',
-    commercial: 'Tijorat binosi',
-    land: 'Yer uchastkasi',
-    dacha: 'Dacha',
-    cottage: 'Kottej',
-    villa: 'Villa',
-  }
-  return labels[key] || cleanTelegramText(value).replace(/_/g, ' ')
-}
-
-function formatPaidListingMessage(listing: any) {
-  const listingType = String(listing.listing_type || '').toLowerCase()
-  const taxonomyCode = String(listing.taxonomy_code || '').toLowerCase()
-  const propertyType = String(listing.property_type || '').toLowerCase()
-  const isRent = ['rent', 'ijara', 'daily'].includes(listingType) || taxonomyCode.startsWith('rent_')
-  const isDacha = taxonomyCode === 'rent_dacha' || ['dacha', 'cottage', 'villa'].includes(propertyType)
-  const location = [listing.city, listing.district, listing.neighborhood, listing.address]
-    .map(cleanTelegramText).filter(Boolean).join(', ')
-  const price = Number(listing.price)
-  const currency = String(listing.currency || 'UZS').toUpperCase()
-  const unit = currency === 'UZS' ? 'so‘m' : currency
-  const formattedPrice = Number.isFinite(price) && price > 0
-    ? new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 2 }).format(price) + ' ' + unit
-    : ''
-
-  const details = [
-    !isRent && propertyType ? '🏘 Mulk turi: ' + localizedPropertyType(propertyType) : '',
-    listing.rooms != null ? '🛏 Xonalar: ' + listing.rooms : '',
-    listing.area_m2 != null ? '📐 Maydon: ' + listing.area_m2 + ' m²' : '',
-    listing.floor != null ? '🏢 Qavat: ' + listing.floor + (listing.floors_total != null ? '/' + listing.floors_total : '') : '',
-    !isRent && listing.is_mortgage_available === true ? '🏦 Ipotekaga mumkin' : '',
-  ].filter(Boolean)
-
-  const rawDescription = cleanTelegramText(listing.description).replace(/\n+/g, ' ')
-  const description = truncateAtWordBoundary(rawDescription, 300)
-  const heading = isRent
-    ? (isDacha ? '🏡 Dacha ijaraga beriladi' : '🔑 Ijaraga beriladi')
-    : '🏠 Sotiladi'
-
-  const lines = [
-    heading,
-    formattedPrice ? '💰 Narxi: ' + formattedPrice : '',
-    ...details,
-    location ? '📍 Manzil: ' + location : '',
-    description ? '📝 ' + description : '',
-    '🌐 RoyalHouse.uz orqali joylashtirildi',
-  ].filter(Boolean)
-  return lines.join('\n')
-}
-
-async function preparePaidListingCampaign(campaign: any, db: any) {
-  if (campaign.destination !== 'channel' || !campaign.monetization_order_item_id) return { campaign, deferred: false }
-  const { data: item, error: itemError } = await db.from('monetization_order_items')
-    .select('listing_id,metadata').eq('id', campaign.monetization_order_item_id).maybeSingle()
-  if (itemError || !item) throw new Error('Telegram e’lon buyurtmasi topilmadi.')
-  const scheduledInput = item.metadata?.scheduled_at
-  if (scheduledInput) {
-    const scheduledMs = Date.parse(String(scheduledInput))
-    if (!Number.isFinite(scheduledMs)) throw new Error('Telegram e’lon vaqti noto‘g‘ri saqlangan.')
-    if (scheduledMs > Date.now()) {
-      const { error: deferError } = await db.from('telegram_broadcast_campaigns')
-        .update({ status: 'queued', scheduled_at: new Date(scheduledMs).toISOString(), scheduled_timezone: 'Asia/Tashkent' })
-        .eq('id', campaign.id).eq('status', 'sending')
-      if (deferError) throw deferError
-      return { campaign, deferred: true }
-    }
-  }
-  if (!item.listing_id) throw new Error('Telegram e’lonining listing_id qiymati topilmadi.')
-  const { data: listing, error: listingError } = await db.from('listings')
-    .select('id,title,description,listing_type,property_type,taxonomy_code,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,address,is_mortgage_available,status')
-    .eq('id', item.listing_id).maybeSingle()
-  if (listingError || !listing || listing.status !== 'active') throw new Error('Telegram uchun faol e’lon ma’lumotlari topilmadi.')
-
-  // Paid listing campaigns must always use the listing's complete, ordered photo set.
-  // Never trust a stale/partially overwritten campaign.media_urls array.
-  const { data: listingImages, error: imagesError } = await db.from('listing_images')
-    .select('id,sort_order,created_at')
-    .eq('listing_id', item.listing_id)
-    .order('sort_order', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(10)
-  if (imagesError) throw new Error('E’lon rasmlarini yuklab bo‘lmadi: ' + imagesError.message)
-
-  const orderedMediaUrls = (listingImages || [])
-    .filter((image: any) => typeof image.id === 'string' && image.id)
-    .map((image: any) => '/api/listing-images/' + image.id)
-  const mediaUrls = orderedMediaUrls.length ? orderedMediaUrls : (
-    Array.isArray(campaign.media_urls) ? campaign.media_urls : []
-  )
-
-  return {
-    campaign: {
-      ...campaign,
-      title: cleanTelegramText(listing.title) || campaign.title,
-      message: formatPaidListingMessage(listing),
-      media_urls: mediaUrls,
-      media_url: mediaUrls[0] || campaign.media_url,
-      media_type: 'image',
-    },
-    deferred: false,
-  }
-}
-
 function captionWithLinks(text: string, links: string) {
   const remaining = Math.max(0, 1024 - links.length - (links ? 2 : 0))
   const normalized = cleanTelegramText(text)
@@ -303,7 +194,6 @@ async function sendCampaignMessage(chatId: string, campaign: any, db: any) {
       [mediaType === 'image' ? 'photo' : 'video']: mediaUrl,
       caption: text.slice(0, 1024),
       parse_mode: 'HTML',
-      show_caption_above_media: true,
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
     })
     if (text.length > 1024) await telegram('sendMessage', { chat_id: chatId, text: text.slice(1024), parse_mode: 'HTML' })
@@ -326,37 +216,10 @@ async function dispatch(request: Request) {
     let sent = 0
     let failed = 0
     try {
-      const context = await preparePaidListingCampaign(campaign, db)
-      if (context.deferred) {
-        results.push({ id: campaign.id, sent: 0, failed: 0 })
-        continue
-      }
       if (campaign.destination === 'channel') {
         const chatId = String(campaign.channel_chat_id || process.env.TELEGRAM_MARKETING_CHANNEL_ID || '')
         if (!chatId) throw new Error('TELEGRAM_MARKETING_CHANNEL_ID sozlanmagan')
-        // Keep the previous post visible until the replacement album has been sent successfully.
-        const { data: previousDeliveries } = campaign.monetization_order_item_id
-          ? await db.from('telegram_broadcast_deliveries')
-              .select('id,telegram_message_id')
-              .eq('campaign_id', campaign.id)
-              .eq('status', 'sent')
-              .not('telegram_message_id', 'is', null)
-          : { data: [] }
-        const result = await sendCampaignMessage(chatId, context.campaign, db)
-
-        // A Telegram single-photo post cannot be converted into an album in place.
-        // After the complete replacement is live, remove the older post to avoid duplicates.
-        for (const previous of previousDeliveries || []) {
-          const previousMessageId = Number(previous.telegram_message_id || 0)
-          if (!previousMessageId || previousMessageId === Number(result?.message_id || 0)) continue
-          try {
-            await telegram('deleteMessage', { chat_id: chatId, message_id: previousMessageId })
-          } catch (deleteError) {
-            console.error('[telegram campaign cron] previous post cleanup failed', campaign.id, previousMessageId,
-              deleteError instanceof Error ? deleteError.message : 'Telegram deleteMessage failed')
-          }
-        }
-
+        const result = await sendCampaignMessage(chatId, campaign, db)
         const { error: deliveryError } = await db.from('telegram_broadcast_deliveries').insert({
           campaign_id: campaign.id, telegram_id: chatId, status: 'sent',
           telegram_message_id: Number(result?.message_id || 0) || null,
@@ -391,12 +254,22 @@ async function dispatch(request: Request) {
           }
         }
       }
+      const finalStatus = failed && !sent ? 'failed' : 'sent'
       await db.from('telegram_broadcast_campaigns').update({
-        status: failed && !sent ? 'failed' : 'sent',
+        status: finalStatus,
         sent_count: sent, delivered_count: sent,
         recipient_count: campaign.destination === 'channel' ? 1 : sent + failed,
         failed_count: failed, finished_at: new Date().toISOString(),
       }).eq('id', campaign.id)
+      if (campaign.destination === 'channel' && campaign.monetization_order_item_id) {
+        const { data: delivery } = await db.from('telegram_broadcast_deliveries')
+          .select('telegram_message_id').eq('campaign_id', campaign.id)
+          .eq('status', 'sent').order('created_at', { ascending: false }).limit(1).maybeSingle()
+        const postUrl = delivery?.telegram_message_id
+          ? 'https://t.me/royal_house_uz/' + delivery.telegram_message_id
+          : 'https://t.me/royal_house_uz'
+        await notifyTelegramMonetizationPublication(db, campaign.id, finalStatus, postUrl)
+      }
       results.push({ id: campaign.id, sent, failed })
     } catch (campaignError) {
       const errorText = campaignError instanceof Error ? campaignError.message : 'Kampaniya yuborilmadi'
@@ -405,6 +278,9 @@ async function dispatch(request: Request) {
         status: 'failed', failed_count: Math.max(1, failed), sent_count: sent,
         finished_at: new Date().toISOString(),
       }).eq('id', campaign.id)
+      if (campaign.destination === 'channel' && campaign.monetization_order_item_id) {
+        await notifyTelegramMonetizationPublication(db, campaign.id, 'failed', null, errorText)
+      }
       results.push({ id: campaign.id, sent, failed: Math.max(1, failed) })
     }
   }
