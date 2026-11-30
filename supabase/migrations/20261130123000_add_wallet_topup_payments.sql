@@ -122,4 +122,64 @@ grant execute on function public.create_wallet_topup(numeric,text) to authentica
 revoke all on function public.complete_wallet_topup(uuid,text,text,numeric,jsonb) from public, anon, authenticated;
 grant execute on function public.complete_wallet_topup(uuid,text,text,numeric,jsonb) to service_role;
 
+
+create or replace function public.cancel_wallet_topup(
+  p_topup_id uuid,
+  p_provider text,
+  p_provider_transaction_id text,
+  p_cancel_reason integer,
+  p_provider_payload jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_topup public.wallet_topup_payments%rowtype;
+  v_balance numeric(18,2);
+  v_refund boolean := false;
+begin
+  select * into v_topup from public.wallet_topup_payments
+    where id=p_topup_id and provider=p_provider and provider_payment_id=p_provider_transaction_id
+    for update;
+  if not found then raise exception 'TOPUP_NOT_FOUND'; end if;
+
+  if v_topup.status='cancelled' then
+    return jsonb_build_object('cancelled',true,'already_cancelled',true,'refunded',false);
+  end if;
+
+  if v_topup.status='paid' then
+    select balance into v_balance from public.wallet_accounts
+      where id=v_topup.wallet_id and status='active' for update;
+    if not found or v_balance < v_topup.amount_uzs then
+      raise exception 'WALLET_REFUND_INSUFFICIENT_BALANCE' using errcode='P0001';
+    end if;
+
+    update public.wallet_accounts
+      set balance=balance-v_topup.amount_uzs, updated_at=now()
+      where id=v_topup.wallet_id
+      returning balance into v_balance;
+
+    insert into public.wallet_transactions(wallet_id,user_id,type,amount,balance_after,description,status,provider,provider_transaction_id)
+      values(v_topup.wallet_id,v_topup.user_id,'withdrawal',v_topup.amount_uzs,v_balance,
+        'Payme orqali hisob to‘ldirish qaytarildi','completed',v_topup.provider,
+        v_topup.provider||':refund:'||p_provider_transaction_id);
+    v_refund := true;
+  elsif v_topup.status not in ('pending','processing') then
+    raise exception 'TOPUP_NOT_CANCELLABLE';
+  end if;
+
+  update public.wallet_topup_payments
+    set status='cancelled', provider_payload=coalesce(p_provider_payload,'{}'::jsonb), updated_at=now()
+    where id=v_topup.id;
+
+  return jsonb_build_object('cancelled',true,'already_cancelled',false,'refunded',v_refund,'balance',v_balance);
+end;
+$;
+
+revoke all on function public.cancel_wallet_topup(uuid,text,text,integer,jsonb) from public, anon, authenticated;
+grant execute on function public.cancel_wallet_topup(uuid,text,text,integer,jsonb) to service_role;
+
+
 commit;
