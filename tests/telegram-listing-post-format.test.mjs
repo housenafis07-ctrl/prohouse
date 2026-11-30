@@ -46,7 +46,7 @@ test('scheduled time selected during checkout is carried into the campaign', () 
 })
 
 test('Telegram listing copy is localized and rental/dacha rules are respected', () => {
-  assert.match(migration, /house: 'Hovli uy'/)
+  assert.match(migration, /when 'house' then 'Hovli uy'/)
   assert.match(migration, /Ipotekaga mumkin/)
   assert.doesNotMatch(migration, /Ipotekaga mos/)
   assert.match(migration, /not v_is_rent/)
