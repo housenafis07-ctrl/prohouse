@@ -172,6 +172,9 @@ async function handleWalletTopup(admin: ReturnType<typeof serviceClient>, params
     return response(params, CLICK_TRANSACTION_NOT_FOUND, 'Transaction not found')
   }
   if (topup.status === 'paid') return response(params, CLICK_ALREADY_PAID, 'Already paid', { merchant_confirm_id: receivedPrepareId })
+  if (['failed', 'cancelled'].includes(topup.status) && params.get('error') !== '0') {
+    return response(params, CLICK_OK, 'Success', { merchant_confirm_id: receivedPrepareId })
+  }
   if (topup.status !== 'processing') return response(params, CLICK_ORDER_NOT_FOUND, 'Top-up is not payable')
 
   if (params.get('error') !== '0') {
