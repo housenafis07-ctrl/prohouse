@@ -28,7 +28,8 @@ test('wallet settlement credits the ledger once and rejects mismatched provider 
   assert.match(migration, /status in \('pending','processing','paid','failed','cancelled','refund_review'\)/)
   assert.match(migration, /status='refund_review'/)
   assert.match(migration, /requires_admin_review',true/)
-  assert.match(migration, /WALLET_REFUND_INSUFFICIENT_BALANCE/)
+  assert.doesNotMatch(migration, /raise exception 'WALLET_REFUND_INSUFFICIENT_BALANCE'/)
+  assert.match(migration, /if v_balance < v_topup\.amount_uzs then[\s\S]*?status='refund_review'/)
   assert.match(migration, /type,amount,balance_after,description,status,provider,provider_transaction_id/)
 })
 
