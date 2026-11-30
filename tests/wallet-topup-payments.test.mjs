@@ -32,8 +32,8 @@ test('wallet settlement credits the ledger once and rejects mismatched provider 
 test('Click and Payme each create provider-specific wallet top-up checkouts', () => {
   assert.match(clickCheckout, /create_wallet_topup/)
   assert.match(clickCheckout, /transaction_param: topup\.id/)
-  assert.match(paymeCheckout, /ac\\.order_id/)
-  assert.match(paymeCheckout, /ac\\.order_id/)
+  assert.match(paymeCheckout, /ac\.order_id/)
+  assert.match(paymeCheckout, /ac\.order_id/)
 })
 
 test('provider callbacks confirm wallet deposits only after successful settlement', () => {
