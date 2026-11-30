@@ -11,7 +11,7 @@ test('paid channel promotions preserve the title and message stored in the campa
   assert.doesNotMatch(cron, /preparePaidListingCampaign/)
   assert.doesNotMatch(cron, /formatPaidListingMessage/)
   assert.match(cron, /sendCampaignMessage\(chatId, campaign, db\)/)
-  assert.match(cron, /const text = `<b>\\$\\{escapeHtml\\(cleanTelegramText\\(campaign\\.title \\|\\| ''\\)\\)<\\/b>/)
+  assert.ok(cron.includes("const text = `<b>${escapeHtml(cleanTelegramText(campaign.title || ''))}</b>"))
   assert.match(migration, /v_message := concat_ws\(chr\(10\)/)
   assert.match(migration, /v_item\.metadata->>'scheduled_at'/)
 })
