@@ -38,6 +38,7 @@ test('provider callbacks confirm wallet deposits only after successful settlemen
   assert.match(clickCallback, /handleWalletTopup/)
   assert.match(clickCallback, /complete_wallet_topup/)
   assert.match(paymeCallback, /wallet_topup_id/)
+  assert.match(paymeCallback, /const walletTopupId = explicitTopupId || orderId/)
   assert.match(paymeCallback, /complete_wallet_topup/)
   assert.match(paymeCallback, /method === 'PerformTransaction'/)
 })
