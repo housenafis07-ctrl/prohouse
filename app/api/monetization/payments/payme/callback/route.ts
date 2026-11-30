@@ -244,7 +244,7 @@ export async function POST(request: NextRequest) {
             if (topup.provider_payment_id !== transactionId) return rpcError(body.id, -31099, 'Other transaction for this order is in progress', 'order_id')
             const priorPayload = (topup.provider_payload || {}) as Record<string, any>
             const priorPayme = priorPayload.payme || {}
-            return rpcResult(body.id, { create_time: Number(priorPayme.create_time || Date.now()), transaction: topup.id, state: topup.status === 'paid' ? 2 : topup.status === 'cancelled' ? Number(priorPayme.state || -1) : 1 })
+            return rpcResult(body.id, { create_time: Number(priorPayme.create_time || Date.now()), transaction: topup.id, state: topup.status === 'paid' ? 2 : ['cancelled', 'refund_review'].includes(topup.status) ? Number(priorPayme.state || -1) : 1 })
           }
           if (topup.status !== 'pending') return rpcError(body.id, -31008, 'Operation is not allowed')
           const createTime = Date.now()
@@ -788,7 +788,7 @@ export async function POST(request: NextRequest) {
           perform_time: Number(payme.perform_time || 0),
           cancel_time: Number(payme.cancel_time || 0),
           transaction: topup.id,
-          state: topup.status === 'paid' ? 2 : topup.status === 'cancelled' ? Number(payme.state || -1) : 1,
+          state: topup.status === 'paid' ? 2 : ['cancelled', 'refund_review'].includes(topup.status) ? Number(payme.state || -1) : 1,
           reason: payme.cancel_reason ?? null,
         }
       }).filter((transaction: any) => transaction.id && transaction.time >= from && transaction.time <= to)
