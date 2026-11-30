@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient } from '@/utils/admin/auth'
+import { notifyTelegramMonetizationPayment } from '@/utils/telegram/monetization-notices'
 
 const CLICK_OK = 0
 const CLICK_SIGN_FAILED = -1
@@ -100,6 +101,7 @@ async function handleMonetization(admin: ReturnType<typeof serviceClient>, param
     return response(params, CLICK_TRANSACTION_NOT_FOUND, 'Transaction not found')
   }
   if (attempt.status === 'paid') {
+    await notifyTelegramMonetizationPayment(admin, attempt.order_id)
     return response(params, CLICK_ALREADY_PAID, 'Already paid', { merchant_confirm_id: attempt.provider_prepare_id })
   }
   if (params.get('error') !== '0') {
@@ -123,6 +125,7 @@ async function handleMonetization(admin: ReturnType<typeof serviceClient>, param
   })
   if (error) throw error
   if (!data?.paid) return response(params, CLICK_UPDATE_FAILED, 'Payment could not be completed')
+  await notifyTelegramMonetizationPayment(admin, attempt.order_id)
   return response(params, CLICK_OK, 'Success', { merchant_confirm_id: receivedPrepareId })
 }
 

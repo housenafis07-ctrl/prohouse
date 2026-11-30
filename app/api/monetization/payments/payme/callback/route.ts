@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { timingSafeEqual } from 'node:crypto'
 import { serviceClient } from '@/utils/admin/auth'
+import { notifyTelegramMonetizationPayment } from '@/utils/telegram/monetization-notices'
 import { deliverPendingTelegramNotifications, queueTelegramNotification } from '@/utils/telegram/notifications'
 
 type RpcRequest = {
@@ -457,6 +458,7 @@ export async function POST(request: NextRequest) {
 
         const { error: activationError } = await admin.rpc('activate_monetization_order', { p_order_id: attempt.order_id })
         if (activationError) throw activationError
+        await notifyTelegramMonetizationPayment(admin, attempt.order_id)
 
         return rpcResult(body.id, { transaction: attempt.id, perform_time: performTime, state: 2 })
       }
@@ -490,6 +492,7 @@ export async function POST(request: NextRequest) {
 
       const { error: activationError } = await admin.rpc('activate_monetization_order', { p_order_id: attempt.order_id })
       if (activationError) throw activationError
+        await notifyTelegramMonetizationPayment(admin, attempt.order_id)
 
       return rpcResult(body.id, { transaction: attempt.id, perform_time: performTime, state: 2 })
     }
