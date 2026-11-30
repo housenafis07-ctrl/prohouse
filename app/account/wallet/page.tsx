@@ -26,6 +26,9 @@ export default function WalletPage() {
   const [listings, setListings] = useState<Listing[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [topupAmount, setTopupAmount] = useState('100000')
+  const [topupLoading, setTopupLoading] = useState<'click' | 'payme' | null>(null)
+  const [topupStatus, setTopupStatus] = useState('')
 
   useEffect(() => {
     let mounted = true
@@ -48,8 +51,49 @@ export default function WalletPage() {
       setLoading(false)
     }
     load()
-    return () => { mounted = false }
+    const params = new URLSearchParams(window.location.search)
+    const topupId = params.get('topup')
+    let pollTimer: ReturnType<typeof setInterval> | undefined
+    if (topupId) {
+      const checkTopup = async () => {
+        const db = createClient()
+        const { data } = await db.from('wallet_topup_payments').select('status').eq('id', topupId).maybeSingle()
+        if (!mounted || !data) return
+        setTopupStatus(data.status)
+        if (data.status === 'paid') {
+          if (pollTimer) clearInterval(pollTimer)
+          window.history.replaceState({}, '', '/account/wallet')
+          await load()
+        }
+      }
+      void checkTopup()
+      pollTimer = setInterval(() => void checkTopup(), 4000)
+    }
+    return () => { mounted = false; if (pollTimer) clearInterval(pollTimer) }
   }, [router])
+
+  const startTopup = async (provider: 'click' | 'payme') => {
+    const amount = Number(topupAmount)
+    if (!Number.isSafeInteger(amount) || amount < 10000 || amount > 50000000) {
+      setError(t('Minimal to‘ldirish 10 000 so‘m, maksimal 50 000 000 so‘m.','Минимальное пополнение — 10 000 сум, максимальное — 50 000 000 сум.'))
+      return
+    }
+    setError('')
+    setTopupLoading(provider)
+    try {
+      const response = await fetch(`/api/wallet/topups/${provider}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok || !data.checkoutUrl) throw new Error(data.error || 'TOPUP_CHECKOUT_FAILED')
+      window.location.assign(data.checkoutUrl)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'TOPUP_CHECKOUT_FAILED')
+      setTopupLoading(null)
+    }
+  }
 
   if (loading) return <main className="min-h-screen bg-slate-50 px-4 py-10"><div className="mx-auto max-w-5xl rounded-3xl bg-white p-8 text-center shadow-sm">{t('Yuklanmoqda...','Загрузка...')}</div></main>
 
@@ -75,8 +119,25 @@ export default function WalletPage() {
             </div>
             <div className="p-6 sm:p-8">
               <div className="mb-4 rounded-2xl border border-emerald-100 bg-emerald-50 p-4"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-emerald-900">{t('Bonus balansi','Бонусный баланс')}</p><p className="mt-1 text-2xl font-black text-emerald-900">{money(Number(wallet?.bonus_balance || 0), wallet?.currency || 'UZS')}</p><p className="mt-1 text-xs text-emerald-800">{t('Faqat TOP, Highlight va boshqa e’lonni ilgari surish xizmatlari uchun. Naqd pulga yechilmaydi.','Только для TOP, Highlight и других услуг продвижения. Не выводится наличными.')}</p></div><Link href="/account/referrals" className="shrink-0 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-black text-white">{t('Do‘st taklif qilish','Пригласить друга')}</Link></div></div>
-              <div className="rounded-2xl border border-amber-100 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-                {t('Balansni to‘ldirish funksiyasi keyingi bosqichda to‘lov provayderiga ulanadi. Hozircha hisob va barcha tranzaksiyalar tarixi tayyor.','Функция пополнения баланса будет подключена к платёжному провайдеру на следующем этапе. Пока доступны счёт и история всех транзакций.')}
+              <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-4">
+                <p className="text-sm font-extrabold text-emerald-950">{t('Hisobni to‘ldirish','Пополнить счёт')}</p>
+                <p className="mt-1 text-xs leading-5 text-emerald-800">{t('Summani kiriting va Click yoki Payme orqali to‘lang. To‘lov tasdiqlanishi bilan pul avtomatik hisobingizga tushadi. Chek yuklash shart emas.','Укажите сумму и оплатите через Click или Payme. После подтверждения платёж автоматически поступит на счёт. Загружать чек не нужно.')}</p>
+                <input
+                  type="number"
+                  min="10000"
+                  max="50000000"
+                  step="1000"
+                  value={topupAmount}
+                  onChange={(event) => setTopupAmount(event.target.value)}
+                  className="mt-3 w-full rounded-xl border border-emerald-200 bg-white px-4 py-3 text-lg font-black text-slate-900 outline-none focus:border-emerald-500"
+                  aria-label={t('To‘ldirish summasi','Сумма пополнения')}
+                />
+                <p className="mt-1 text-[11px] text-emerald-800">{t('Min: 10 000 so‘m · Max: 50 000 000 so‘m','Мин: 10 000 сум · Макс: 50 000 000 сум')}</p>
+                <div className="mt-3 grid grid-cols-2 gap-3">
+                  <button type="button" onClick={() => void startTopup('click')} disabled={!!topupLoading} className="rounded-xl bg-white px-3 py-3 text-sm font-black text-blue-700 shadow-sm ring-1 ring-blue-100 disabled:opacity-50">{topupLoading === 'click' ? t('O‘tilmoqda…','Переход…') : 'Click'}</button>
+                  <button type="button" onClick={() => void startTopup('payme')} disabled={!!topupLoading} className="rounded-xl bg-white px-3 py-3 text-sm font-black text-emerald-700 shadow-sm ring-1 ring-emerald-100 disabled:opacity-50">{topupLoading === 'payme' ? t('O‘tilmoqda…','Переход…') : 'Payme'}</button>
+                </div>
+                {topupStatus && <p className="mt-3 text-xs font-bold text-emerald-900">{topupStatus === 'paid' ? t('To‘lov tasdiqlandi. Balans yangilandi.','Платёж подтверждён. Баланс обновлён.') : topupStatus === 'failed' || topupStatus === 'cancelled' ? t('To‘lov yakunlanmadi. Qayta urinib ko‘rishingiz mumkin.','Платёж не завершён. Вы можете попробовать снова.') : t('To‘lov tasdiqlanishi kutilmoqda…','Ожидается подтверждение платежа…')}</p>}
               </div>
               <div className="mt-7 flex items-center justify-between gap-4">
                 <div><h2 className="text-lg font-extrabold text-slate-900">{t('Tranzaksiyalar tarixi','История транзакций')}</h2><p className="mt-1 text-sm text-slate-500">{t('Balansdagi barcha moliyaviy operatsiyalar.','Все финансовые операции по счёту.')}</p></div>
