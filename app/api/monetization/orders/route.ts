@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/utils/supabase/server'
+import { cookies } from 'next/headers'
 import { serviceClient } from '@/utils/admin/auth'
+import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+    // The account cabinet uses the signed first-party session as its canonical
+    // identity. Do not mix it with a potentially stale Supabase browser session.
+    const cookieStore = await cookies()
+    const userId = readAccountSession(cookieStore.get(ACCOUNT_SESSION_COOKIE)?.value)
+    if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
 
     const body = await request.json()
     const productCode = typeof body.productCode === 'string' ? body.productCode.trim() : ''
@@ -20,14 +23,15 @@ export async function POST(request: NextRequest) {
     if (!productCode) return NextResponse.json({ error: 'PRODUCT_REQUIRED' }, { status: 400 })
     if (quantity < 1 || quantity > 100) return NextResponse.json({ error: 'INVALID_QUANTITY' }, { status: 400 })
 
-    const { data: product, error: productError } = await supabase
+    const admin = serviceClient()
+    const { data: product, error: productError } = await admin
       .from('monetization_products')
       .select('code,product_type,active')
       .eq('code', productCode)
       .eq('active', true)
       .maybeSingle()
 
-    if (productError) return NextResponse.json({ error: productError.message }, { status: 500 })
+    if (productError) return NextResponse.json({ error: 'PRODUCT_LOOKUP_FAILED' }, { status: 500 })
     if (!product) return NextResponse.json({ error: 'PRODUCT_NOT_AVAILABLE' }, { status: 400 })
 
     const listingRequired = ['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '')
@@ -35,11 +39,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'LISTING_REQUIRED' }, { status: 400 })
     }
     if (listingRequired && listingId) {
-      const { data: listing, error: listingError } = await supabase
+      const { data: listing, error: listingError } = await admin
         .from('listings')
         .select('id,status')
         .eq('id', listingId)
-        .eq('owner_id', user.id)
+        .eq('owner_id', userId)
         .maybeSingle()
       if (listingError) return NextResponse.json({ error: 'LISTING_CHECK_FAILED' }, { status: 500 })
       if (!listing) return NextResponse.json({ error: 'LISTING_NOT_OWNED' }, { status: 400 })
@@ -56,18 +60,20 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { data: orderId, error: orderError } = await supabase.rpc('create_monetization_order', {
+    // This RPC accepts the already-verified account ID and is executable only
+    // by service_role. It applies the same ownership/status checks atomically.
+    const { data: orderId, error: orderError } = await admin.rpc('create_monetization_order_for_account', {
+      p_user_id: userId,
       p_product_code: productCode,
       p_listing_id: listingId,
       p_quantity: quantity,
       p_idempotency_key: idempotencyKey,
     })
     if (orderError) {
-      const status = /PRODUCT_NOT_AVAILABLE|PRODUCT_NOT_ALLOWED|LISTING_NOT_OWNED|LISTING_NOT_PURCHASABLE/.test(orderError.message) ? 400 : 500
+      const status = /PRODUCT_NOT_AVAILABLE|PRODUCT_NOT_ALLOWED|LISTING_NOT_OWNED|LISTING_NOT_PURCHASABLE|LISTING_REQUIRED/.test(orderError.message) ? 400 : 500
       return NextResponse.json({ error: orderError.message }, { status })
     }
 
-    const admin = serviceClient()
     if (productCode === 'telegram_channel_post' && scheduledAtInput) {
       const scheduledMs = Date.parse(scheduledAtInput)
       const { data: item, error: itemError } = await admin.from('monetization_order_items')
@@ -79,10 +85,11 @@ export async function POST(request: NextRequest) {
         .eq('id', item.id).eq('order_id', orderId)
       if (metadataError) throw metadataError
     }
+
     const { data: order, error: fetchError } = await admin.from('monetization_orders')
       .select('id,status,subtotal_uzs,currency,provider,provider_order_id,idempotency_key,created_at,updated_at')
       .eq('id', orderId)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .maybeSingle()
     if (fetchError) throw fetchError
     if (!order) return NextResponse.json({ error: 'ORDER_NOT_FOUND' }, { status: 404 })
