@@ -1,19 +1,32 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@/utils/supabase/server'
+import { cookies } from 'next/headers'
+import { serviceClient } from '@/utils/admin/auth'
+import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
 
 export async function GET() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  // Match the identity source used by the account listings pages. RoyalHouse
+  // accounts may use the signed first-party session without a Supabase Auth
+  // browser session, so querying with auth.getUser() can return a different
+  // identity (or no identity) and hide the owner's actual listing.
+  const cookieStore = await cookies()
+  const userId = readAccountSession(cookieStore.get(ACCOUNT_SESSION_COOKIE)?.value)
+  if (!userId) {
+    return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+  }
 
-  if (!user) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
-
-  const { data, error } = await supabase
+  // The signed account cookie is verified before using the service client.
+  // Always scope the query to that verified owner ID.
+  const admin = serviceClient()
+  const { data, error } = await admin
     .from('listings')
     .select('id,title,title_ru,price,city,district,status,primary_image_url,listing_images(image_url,sort_order)')
-    .eq('owner_id', user.id)
+    .eq('owner_id', userId)
     .order('created_at', { ascending: false })
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) {
+    console.error('[monetization/listings] owner listings lookup failed', error)
+    return NextResponse.json({ error: 'LISTINGS_LOAD_FAILED' }, { status: 500 })
+  }
 
   const listings = (data ?? []).map((listing) => {
     const images = Array.isArray(listing.listing_images) ? listing.listing_images : []
@@ -34,5 +47,8 @@ export async function GET() {
     }
   })
 
-  return NextResponse.json({ listings })
+  return NextResponse.json(
+    { listings },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }
