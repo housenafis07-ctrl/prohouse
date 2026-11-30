@@ -9,7 +9,7 @@ create table if not exists public.wallet_topup_payments (
   provider_payment_id text,
   provider_prepare_id bigint,
   checkout_url text,
-  status text not null default 'pending' check (status in ('pending','processing','paid','failed','cancelled')),
+  status text not null default 'pending' check (status in ('pending','processing','paid','failed','cancelled','refund_review')),
   provider_payload jsonb not null default '{}'::jsonb,
   paid_at timestamptz,
   created_at timestamptz not null default now(),
@@ -145,15 +145,32 @@ begin
     for update;
   if not found then raise exception 'TOPUP_NOT_FOUND'; end if;
 
-  if v_topup.status='cancelled' then
-    return jsonb_build_object('cancelled',true,'already_cancelled',true,'refunded',false);
+  if v_topup.status in ('cancelled','refund_review') then
+    return jsonb_build_object(
+      'cancelled',true,
+      'already_cancelled',true,
+      'refunded',false,
+      'requires_admin_review',v_topup.status='refund_review'
+    );
   end if;
 
   if v_topup.status='paid' then
     select balance into v_balance from public.wallet_accounts
       where id=v_topup.wallet_id and status='active' for update;
-    if not found or v_balance < v_topup.amount_uzs then
-      raise exception 'WALLET_REFUND_INSUFFICIENT_BALANCE' using errcode='P0001';
+    if not found then raise exception 'WALLET_NOT_ACTIVE'; end if;
+    if v_balance < v_topup.amount_uzs then
+      update public.wallet_topup_payments
+        set status='refund_review',
+            provider_payload=coalesce(p_provider_payload,'{}'::jsonb),
+            updated_at=now()
+        where id=v_topup.id;
+      return jsonb_build_object(
+        'cancelled',true,
+        'already_cancelled',false,
+        'refunded',false,
+        'requires_admin_review',true,
+        'balance',v_balance
+      );
     end if;
 
     update public.wallet_accounts
