@@ -31,8 +31,8 @@ test('campaign completion notifies customer of successful publication or failure
   assert.match(cron, /notifyTelegramMonetizationPublication\(db, campaign\.id, 'failed', null, errorText\)/)
   assert.match(notices, /monetization_publication_sent/)
   assert.match(notices, /monetization_publication_failed/)
-  assert.match(cron, /royal_house_uz\\/' \\+ delivery\\.telegram_message_id/)
-  assert.match(notices, /https:\\/\\/t\\.me\\/royal_house_uz/)
+  assert.ok(cron.includes("'https://t.me/royal_house_uz/' + delivery.telegram_message_id"))
+  assert.ok(notices.includes('https://t.me/royal_house_uz'))
 })
 
 test('checkout shows paid state and polls the owner-scoped publication status', () => {
