@@ -134,7 +134,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = public
-as $
+as $wallet_refund$
 declare
   v_topup public.wallet_topup_payments%rowtype;
   v_balance numeric(18,2);
@@ -176,7 +176,7 @@ begin
 
   return jsonb_build_object('cancelled',true,'already_cancelled',false,'refunded',v_refund,'balance',v_balance);
 end;
-$;
+$wallet_refund$;
 
 revoke all on function public.cancel_wallet_topup(uuid,text,text,integer,jsonb) from public, anon, authenticated;
 grant execute on function public.cancel_wallet_topup(uuid,text,text,integer,jsonb) to service_role;
