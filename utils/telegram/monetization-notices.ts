@@ -123,7 +123,7 @@ export async function notifyTelegramMonetizationPublication(
           '',
           '🏠 E’lon: ' + (listing?.title || 'Sizning e’loningiz'),
           'To‘lovingiz bekor qilinmadi. Administrator muammoni tekshirmoqda.',
-          errorText ? 'Xato tafsiloti: ' + errorText.slice(0, 300) : '',
+          'Administrator muammoni tekshirmoqda. Iltimos, birozdan so‘ng qayta urinib ko‘ring yoki qo‘llab-quvvatlash xizmatiga murojaat qiling.',
         ].filter(Boolean).join('\n')
 
     const eventType = status === 'sent' ? 'monetization_publication_sent' : 'monetization_publication_failed'
