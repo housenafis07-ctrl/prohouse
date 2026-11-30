@@ -766,7 +766,7 @@ export async function POST(request: NextRequest) {
           id: topup.provider_payment_id,
           time,
           amount: Number(payme.amount || Math.round(Number(topup.amount_uzs) * 100)),
-          account: payme.account || { wallet_topup_id: topup.id },
+          account: payme.account || { order_id: topup.id },
           create_time: Number(payme.create_time || new Date(topup.created_at).getTime()),
           perform_time: Number(payme.perform_time || 0),
           cancel_time: Number(payme.cancel_time || 0),
