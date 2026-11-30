@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     const callback = `${siteUrl(request)}/account/wallet?topup=${encodeURIComponent(topup.id)}`
     const url = checkoutUrl({
       m: merchantId,
-      'ac.wallet_topup_id': topup.id,
+      'ac.order_id': topup.id,
       a: String(amount * 100),
       l: 'uz',
       c: callback,
