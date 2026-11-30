@@ -129,6 +129,74 @@ async function handleMonetization(admin: ReturnType<typeof serviceClient>, param
   return response(params, CLICK_OK, 'Success', { merchant_confirm_id: receivedPrepareId })
 }
 
+
+async function handleWalletTopup(admin: ReturnType<typeof serviceClient>, params: URLSearchParams, topup: any, action: string, amount: number) {
+  const clickTransId = params.get('click_trans_id') || ''
+  const clickPaydocId = numericId(params.get('click_paydoc_id'))
+  const receivedPrepareId = numericId(params.get('merchant_prepare_id'))
+  if (topup.currency && topup.currency !== 'UZS' || Number(topup.amount_uzs) !== amount) {
+    return response(params, CLICK_INVALID_AMOUNT, 'Incorrect amount')
+  }
+  if (topup.provider_payment_id && topup.provider_payment_id !== clickTransId) {
+    return response(params, CLICK_UPDATE_FAILED, 'Payment transaction mismatch')
+  }
+
+  if (action === '0') {
+    if (topup.status === 'paid') return response(params, CLICK_ALREADY_PAID, 'Already paid')
+    if (topup.status === 'processing' && topup.provider_prepare_id && topup.provider_payment_id === clickTransId) {
+      return response(params, CLICK_OK, 'Success', { merchant_prepare_id: topup.provider_prepare_id })
+    }
+    if (topup.status !== 'pending') return response(params, CLICK_ORDER_NOT_FOUND, 'Top-up is not payable')
+    const prepareId = await allocatePrepareId(admin)
+    const { data: updated, error } = await admin.from('wallet_topup_payments').update({
+      status: 'processing',
+      provider_payment_id: clickTransId,
+      provider_prepare_id: prepareId,
+      provider_payload: { ...((topup.provider_payload || {}) as Record<string, unknown>), click: Object.fromEntries(params.entries()), click_paydoc_id: clickPaydocId },
+      updated_at: new Date().toISOString(),
+    }).eq('id', topup.id).eq('status', 'pending').is('provider_payment_id', null).select('id').maybeSingle()
+    if (error) throw error
+    if (!updated) {
+      const { data: latest, error: reloadError } = await admin.from('wallet_topup_payments')
+        .select('status,provider_payment_id,provider_prepare_id').eq('id', topup.id).maybeSingle()
+      if (reloadError) throw reloadError
+      if (latest?.status === 'processing' && latest.provider_payment_id === clickTransId && latest.provider_prepare_id) {
+        return response(params, CLICK_OK, 'Success', { merchant_prepare_id: latest.provider_prepare_id })
+      }
+      return response(params, CLICK_UPDATE_FAILED, 'Payment transaction mismatch')
+    }
+    return response(params, CLICK_OK, 'Success', { merchant_prepare_id: prepareId })
+  }
+
+  if (!receivedPrepareId || Number(topup.provider_prepare_id) !== receivedPrepareId) {
+    return response(params, CLICK_TRANSACTION_NOT_FOUND, 'Transaction not found')
+  }
+  if (topup.status === 'paid') return response(params, CLICK_ALREADY_PAID, 'Already paid', { merchant_confirm_id: receivedPrepareId })
+  if (topup.status !== 'processing') return response(params, CLICK_ORDER_NOT_FOUND, 'Top-up is not payable')
+
+  if (params.get('error') !== '0') {
+    const cancelled = params.get('error') === '-9'
+    const { error } = await admin.from('wallet_topup_payments').update({
+      status: cancelled ? 'cancelled' : 'failed',
+      provider_payload: { ...((topup.provider_payload || {}) as Record<string, unknown>), click: Object.fromEntries(params.entries()) },
+      updated_at: new Date().toISOString(),
+    }).eq('id', topup.id).eq('status', 'processing')
+    if (error) throw error
+    return response(params, CLICK_OK, 'Success', { merchant_confirm_id: receivedPrepareId })
+  }
+
+  const { data, error } = await admin.rpc('complete_wallet_topup', {
+    p_topup_id: topup.id,
+    p_provider: 'click',
+    p_provider_transaction_id: clickTransId,
+    p_amount_uzs: amount,
+    p_provider_payload: { click: Object.fromEntries(params.entries()), click_paydoc_id: clickPaydocId },
+  })
+  if (error) throw error
+  if (!data?.paid) return response(params, CLICK_UPDATE_FAILED, 'Wallet top-up could not be completed')
+  return response(params, CLICK_OK, 'Success', { merchant_confirm_id: receivedPrepareId })
+}
+
 async function handleRental(admin: ReturnType<typeof serviceClient>, params: URLSearchParams, booking: any, action: string, amount: number) {
   const clickTransId = params.get('click_trans_id') || ''
   const clickPaydocId = numericId(params.get('click_paydoc_id'))
@@ -234,6 +302,12 @@ export async function POST(request: NextRequest) {
       .eq('id', merchantTransId).eq('provider', 'click').maybeSingle()
     if (attemptError) throw attemptError
     if (attempt) return await handleMonetization(admin, params, attempt, action, amount)
+
+    const { data: topup, error: topupError } = await admin.from('wallet_topup_payments')
+      .select('id,amount_uzs,provider,status,provider_payment_id,provider_prepare_id,provider_payload')
+      .eq('id', merchantTransId).eq('provider', 'click').maybeSingle()
+    if (topupError) throw topupError
+    if (topup) return await handleWalletTopup(admin, params, topup, action, amount)
 
     const { data: booking, error: bookingError } = await admin.from('rental_bookings')
       .select('id,payment_provider,payment_status,status,deposit_amount,currency,provider_payment_id,provider_payload,payment_expires_at')
