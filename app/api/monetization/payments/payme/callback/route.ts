@@ -597,7 +597,12 @@ export async function POST(request: NextRequest) {
       if (walletTopup) {
         const payload = (walletTopup.provider_payload || {}) as Record<string, any>
         const payme = payload.payme || {}
-        if (walletTopup.status === 'cancelled') return rpcResult(body.id, { transaction: walletTopup.id, cancel_time: Number(payme.cancel_time || Date.now()), state: Number(payme.state || -1) })
+        if (walletTopup.status === 'cancelled' || walletTopup.status === 'refund_review') {
+          if (walletTopup.status === 'refund_review') {
+            console.error('[payme-wallet-refund-review] top-up requires manual review', { topupId: walletTopup.id, transactionId, amountUzs: undefined })
+          }
+          return rpcResult(body.id, { transaction: walletTopup.id, cancel_time: Number(payme.cancel_time || Date.now()), state: Number(payme.state || -1) })
+        }
         const cancelTime = Date.now()
         const alreadyPerformed = walletTopup.status === 'paid' || Number(payme.perform_time || 0) > 0
         const state = alreadyPerformed ? -2 : -1
@@ -611,6 +616,13 @@ export async function POST(request: NextRequest) {
         })
         if (cancelError) throw cancelError
         if (!cancelled?.cancelled) return rpcError(body.id, -31008, 'Operation is not allowed')
+        if (cancelled.requires_admin_review) {
+          console.error('[payme-wallet-refund-review] top-up funds were already spent; balance left unchanged for admin review', {
+            topupId: walletTopup.id,
+            transactionId,
+            cancelReason: reason,
+          })
+        }
         return rpcResult(body.id, { transaction: walletTopup.id, cancel_time: cancelTime, state })
       }
       const { data: attempt, error } = await admin.from('monetization_payment_attempts').select('id,order_id,status,provider_payload,paid_at').eq('provider', 'payme').eq('provider_payment_id', transactionId).maybeSingle()
@@ -800,7 +812,7 @@ export async function POST(request: NextRequest) {
       if (walletTopup) {
         const payload = (walletTopup.provider_payload || {}) as Record<string, any>
         const payme = payload.payme || {}
-        const state = walletTopup.status === 'paid' ? 2 : walletTopup.status === 'cancelled' ? Number(payme.state || -1) : 1
+        const state = walletTopup.status === 'paid' ? 2 : ['cancelled', 'refund_review'].includes(walletTopup.status) ? Number(payme.state || -1) : 1
         return rpcResult(body.id, { create_time: Number(payme.create_time || new Date(walletTopup.created_at).getTime()), perform_time: Number(payme.perform_time || 0), cancel_time: Number(payme.cancel_time || 0), transaction: walletTopup.id, state, reason: payme.cancel_reason ?? null })
       }
       const { data: attempt, error } = await admin.from('monetization_payment_attempts').select('id,status,provider_payload,created_at').eq('provider', 'payme').eq('provider_payment_id', transactionId).maybeSingle()
