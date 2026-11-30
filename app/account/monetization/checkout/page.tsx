@@ -89,6 +89,7 @@ export default function MonetizationCheckoutPage() {
   const [success, setSuccess] = useState('')
   const [walletBalances, setWalletBalances] = useState({ balance: 0, bonus_balance: 0 })
   const [usingBonus, setUsingBonus] = useState(false)
+  const [walletPaying, setWalletPaying] = useState(false)
 
   const money = (value: number | null | undefined) => `${new Intl.NumberFormat(lang === 'ru' ? 'ru-RU' : 'uz-UZ').format(Number(value || 0))} ${t('sum')}`
 
@@ -265,6 +266,39 @@ export default function MonetizationCheckoutPage() {
     }
   }
 
+  const payOrderWithWallet = async () => {
+    if (!order) return
+    if (walletBalances.balance < Number(order.subtotal_uzs)) {
+      setError(lang === 'ru' ? 'Недостаточно средств на балансе RoyalHouse. Пополните счёт или выберите Click/Payme.' : 'RoyalHouse balansida mablag‘ yetarli emas. Hisobni to‘ldiring yoki Click/Payme orqali to‘lang.')
+      return
+    }
+    setError('')
+    setSuccess('')
+    setWalletPaying(true)
+    try {
+      const response = await fetch('/api/monetization/orders/wallet-pay', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderId: order.id }),
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data?.error || (lang === 'ru' ? 'Не удалось оплатить с баланса.' : 'Balansdan to‘lov amalga oshmadi.'))
+      setWalletBalances((current) => ({ ...current, balance: Number(data.balance ?? current.balance) }))
+      setOrder((current) => current ? { ...current, status: 'paid', provider: 'wallet' } : current)
+      setSuccess(lang === 'ru' ? 'Заказ оплачен с баланса RoyalHouse.' : 'Buyurtma RoyalHouse balansidan muvaffaqiyatli to‘landi.')
+      const refresh = await fetch('/api/monetization/orders/' + encodeURIComponent(order.id), { cache: 'no-store' })
+      if (refresh.ok) {
+        const payload = await refresh.json()
+        if (payload?.order) setOrder(payload.order as Order)
+        if (payload?.publication) setPublication(payload.publication as Publication)
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (lang === 'ru' ? 'Ошибка оплаты с баланса.' : 'Balans orqali to‘lovda xatolik.'))
+    } finally {
+      setWalletPaying(false)
+    }
+  }
+
   const startPayment = async (provider: 'click' | 'payme') => {
     if (!order) return
     setError('')
@@ -351,7 +385,18 @@ export default function MonetizationCheckoutPage() {
             {product?.code === 'telegram_channel_post' && <div className="mt-5 rounded-2xl border border-white/15 bg-white/5 p-4"><label htmlFor="telegram-schedule" className="block text-sm font-black">{lang === 'ru' ? 'Время публикации' : 'E’lon chiqish vaqti'}</label><p className="mt-1 text-xs leading-5 text-slate-300">{lang === 'ru' ? 'Оставьте пустым для публикации сразу после оплаты.' : 'Darhol joylashtirish uchun bo‘sh qoldiring. Sana-vaqt Toshkent vaqti bo‘yicha.'}</p><input id="telegram-schedule" type="datetime-local" value={scheduledAt} min={tashkentDateTimeLocal(5 * 60 * 1000)} max={tashkentDateTimeLocal(30 * 24 * 60 * 60 * 1000)} onChange={(event) => { setScheduledAt(event.target.value); setOrder(null) }} className="mt-3 w-full rounded-xl border border-white/20 bg-slate-900 px-3 py-3 text-sm font-semibold text-white" /></div>}
             {product && <div className="mt-5 border-t border-white/10 pt-5"><div className="flex items-end justify-between"><span className="text-sm text-slate-400">{t('total')}</span><b className="text-2xl">{money(product.price_uzs)}</b></div>{success && <div className="mt-4 rounded-xl bg-emerald-500/15 p-3 text-sm font-bold text-emerald-200">{success}</div>}{!success && !order && <><button type="button" disabled={submitting || !listingId || !selectedListing?.is_promotable} onClick={() => void createOrder()} className="mt-5 w-full rounded-2xl bg-emerald-500 px-4 py-4 text-sm font-black text-white transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40">{submitting ? t('creatingOrder') : t('createOrder')}</button>{needsListing && ['top', 'up', 'bump', 'highlight', 'premium'].includes(product.product_type || '') && walletBalances.balance + walletBalances.bonus_balance >= Number(product.price_uzs) && <div className="mt-4 rounded-2xl border border-emerald-300/30 bg-emerald-500/10 p-4"><p className="text-sm font-bold text-emerald-100">{lang === 'ru' ? 'Доступно на счёте: ' : 'Hisobdagi jami mablag‘: '}{money(walletBalances.balance + walletBalances.bonus_balance)}</p><p className="mt-1 text-xs leading-5 text-slate-300">{lang === 'ru' ? 'Оплата спишется автоматически: сначала бонусные средства, затем основной баланс.' : 'To‘lov avtomatik yechiladi: avval bonus mablag‘i, keyin asosiy RoyalHouse balansi.'}</p><button type="button" disabled={usingBonus || !listingId || !selectedListing?.is_promotable} onClick={() => void buyWithWalletBalance()} className="mt-3 w-full rounded-xl bg-white px-4 py-3 text-sm font-black text-emerald-800 disabled:opacity-50">{usingBonus ? (lang === 'ru' ? 'Оплата…' : 'To‘lanmoqda…') : (lang === 'ru' ? 'Оплатить с баланса RoyalHouse' : 'RoyalHouse hisobidan to‘lash')}</button></div>}</>}{success && <Link href="/account/listings" className="mt-4 block rounded-xl bg-emerald-500 px-4 py-3 text-center text-sm font-black text-white">{lang === 'ru' ? 'Вернуться к объявлениям' : 'E’lonlarimga qaytish'}</Link>}</div>}
 
-            {order && <div className="mt-5 rounded-3xl bg-white p-4 text-slate-950"><div className="font-black">{t('paymentMethod')}</div><div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">{clickEnabled && <button type="button" onClick={() => void startPayment('click')} disabled={!!paying} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-blue-400 disabled:opacity-60"><div className="text-center font-black">Click</div><ClickLogo /></button>}<button type="button" onClick={() => void startPayment('payme')} disabled={!!paying} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-emerald-400 disabled:opacity-60"><div className="text-center font-black">Payme</div><PaymeLogo /></button></div></div>}
+            {order && <div className="mt-5 rounded-3xl bg-white p-4 text-slate-950">
+              <div className="font-black">{lang === 'ru' ? 'Оплата заказа' : 'Buyurtma uchun to‘lov'}</div>
+              <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                <div className="flex items-center justify-between gap-2"><span className="text-sm font-bold text-slate-700">{lang === 'ru' ? 'Баланс RoyalHouse' : 'RoyalHouse balansi'}</span><b className="text-emerald-800">{money(walletBalances.balance)}</b></div>
+                <p className="mt-1 text-xs text-slate-500">{lang === 'ru' ? 'Оплата списывается с основного баланса. Бонусный баланс не затрагивается.' : 'To‘lov asosiy balansdan yechiladi. Bonus mablag‘iga tegilmaydi.'}</p>
+                <button type="button" onClick={() => void payOrderWithWallet()} disabled={walletPaying || !!paying || walletBalances.balance < Number(order.subtotal_uzs) || order.status === 'paid'} className="mt-3 w-full rounded-xl bg-emerald-700 px-4 py-3 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-40">
+                  {walletPaying ? (lang === 'ru' ? 'Оплата…' : 'To‘lanmoqda…') : walletBalances.balance >= Number(order.subtotal_uzs) ? (lang === 'ru' ? 'Оплатить с баланса RoyalHouse' : 'RoyalHouse balansidan to‘lash') : (lang === 'ru' ? 'Недостаточно средств — пополните баланс' : 'Mablag‘ yetarli emas — balansni to‘ldiring')}
+                </button>
+              </div>
+              <div className="mt-4 font-black">{t('paymentMethod')}</div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-1">{clickEnabled && <button type="button" onClick={() => void startPayment('click')} disabled={!!paying || walletPaying || order.status === 'paid'} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-blue-400 disabled:opacity-60"><div className="text-center font-black">Click</div><ClickLogo /></button>}<button type="button" onClick={() => void startPayment('payme')} disabled={!!paying || walletPaying || order.status === 'paid'} className="rounded-2xl border border-slate-200 bg-white p-3 text-left transition hover:border-emerald-400 disabled:opacity-60"><div className="text-center font-black">Payme</div><PaymeLogo /></button></div>
+            </div>}
             {error && <div className="mt-4 rounded-2xl bg-red-500/10 p-3 text-sm font-semibold text-red-200">{error}</div>}
           </aside>
         </section> : (
