@@ -134,7 +134,7 @@ async function handleWalletTopup(admin: ReturnType<typeof serviceClient>, params
   const clickTransId = params.get('click_trans_id') || ''
   const clickPaydocId = numericId(params.get('click_paydoc_id'))
   const receivedPrepareId = numericId(params.get('merchant_prepare_id'))
-  if (topup.currency && topup.currency !== 'UZS' || Number(topup.amount_uzs) !== amount) {
+  if (Number(topup.amount_uzs) !== amount) {
     return response(params, CLICK_INVALID_AMOUNT, 'Incorrect amount')
   }
   if (topup.provider_payment_id && topup.provider_payment_id !== clickTransId) {
