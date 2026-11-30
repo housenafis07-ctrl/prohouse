@@ -4,18 +4,24 @@ import { readFileSync } from 'node:fs'
 
 const cron = readFileSync('app/api/cron/telegram-campaigns/route.ts', 'utf8')
 
-test('Telegram listing album uses the media array already stored on the paid campaign', () => {
+test('Telegram listing album uses campaign media and securely resolves private listing images', () => {
   assert.match(cron, /const rawMediaUrls = Array\.isArray\(campaign\.media_urls\)/)
   assert.match(cron, /const mediaUrls = await Promise\.all\(rawMediaUrls\.map/)
   assert.match(cron, /campaign\.destination === 'channel' && mediaUrls\.length > 1/)
   assert.match(cron, /sendMediaGroup/)
-  assert.doesNotMatch(cron, /from\('listing_images'\)/)
+  assert.match(cron, /LISTING_IMAGE_ROUTE_RE/)
+  assert.match(cron, /\.from\('listing_images'\)/)
+  assert.match(cron, /createSignedUrl\(image\.storage_path, 300\)/)
+  assert.match(cron, /\.eq\('status', 'active'\)/)
+  assert.match(cron, /signedUrl\.origin !== supabaseOrigin/)
 })
 
-test('listing text stays below the media and the existing CTA remains separate', () => {
-  assert.match(cron, /caption: text\.slice\(0, 1024\)/)
-  assert.match(cron, /await telegram\('sendMessage'/)
-  assert.match(cron, /E’lonni saytda ko‘rish|Batafsil ma’lumot/)
+test('listing text and links are kept in the album caption below the media', () => {
+  assert.match(cron, /captionWithLinks\(text, links\)/)
+  assert.match(cron, /index === 0 \? \{ caption, parse_mode: 'HTML' \}/)
+  assert.match(cron, /await telegram\('sendMediaGroup'/)
+  assert.match(cron, /Xaritada ko‘rish/)
+  assert.match(cron, /Batafsil ma’lumot/)
   assert.doesNotMatch(cron, /show_caption_above_media: true/)
 })
 
