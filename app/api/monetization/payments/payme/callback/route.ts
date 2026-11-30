@@ -193,18 +193,20 @@ export async function POST(request: NextRequest) {
     if (method === 'CheckPerformTransaction') {
       const amount = Number(params.amount)
       const account = params.account as Record<string, unknown> | undefined
-      const walletTopupId = typeof account?.wallet_topup_id === 'string' ? account.wallet_topup_id : ''
-      if (walletTopupId) {
-        if (!isUuid(walletTopupId)) return rpcError(body.id, -31050, 'Order not found', 'wallet_topup_id')
+      const explicitTopupId = typeof account?.wallet_topup_id === 'string' ? account.wallet_topup_id : ''
+      const orderId = typeof account?.order_id === 'string' ? account.order_id : ''
+      const walletTopupId = explicitTopupId || orderId
+      if (walletTopupId && isUuid(walletTopupId)) {
         const { data: topup, error: topupError } = await admin.from('wallet_topup_payments')
           .select('id,status,amount_uzs,provider').eq('id', walletTopupId).eq('provider', 'payme').maybeSingle()
         if (topupError) throw topupError
-        if (!topup) return rpcError(body.id, -31050, 'Order not found', 'wallet_topup_id')
-        if (Math.round(Number(topup.amount_uzs) * 100) !== amount) return rpcError(body.id, -31001, 'Incorrect amount')
-        if (!['pending','processing'].includes(topup.status)) return rpcError(body.id, -31008, 'Operation is not allowed')
-        return rpcResult(body.id, { allow: true })
+        if (topup) {
+          if (Math.round(Number(topup.amount_uzs) * 100) !== amount) return rpcError(body.id, -31001, 'Incorrect amount')
+          if (!['pending','processing'].includes(topup.status)) return rpcError(body.id, -31008, 'Operation is not allowed')
+          return rpcResult(body.id, { allow: true })
+        }
+        if (explicitTopupId) return rpcError(body.id, -31050, 'Order not found', 'wallet_topup_id')
       }
-      const orderId = typeof account?.order_id === 'string' ? account.order_id : ''
       if (!orderId || !isUuid(orderId)) return rpcError(body.id, -31050, 'Order not found', 'order_id')
       const { data: rentalBooking, error: rentalError } = await admin.from('rental_bookings').select('id,status,payment_status,deposit_amount,currency,payment_expires_at').eq('id', orderId).maybeSingle()
       if (rentalError) throw rentalError
@@ -226,32 +228,35 @@ export async function POST(request: NextRequest) {
       const time = Number(params.time)
       const amount = Number(params.amount)
       const account = params.account as Record<string, unknown> | undefined
-      const walletTopupId = typeof account?.wallet_topup_id === 'string' ? account.wallet_topup_id : ''
-      if (walletTopupId) {
-        if (!transactionId || !isUuid(walletTopupId) || !Number.isFinite(time)) return rpcError(body.id, -31008, 'Operation is not allowed')
+      const explicitTopupId = typeof account?.wallet_topup_id === 'string' ? account.wallet_topup_id : ''
+      const orderId = typeof account?.order_id === 'string' ? account.order_id : ''
+      const walletTopupId = explicitTopupId || orderId
+      if (walletTopupId && isUuid(walletTopupId)) {
         const { data: topup, error: topupError } = await admin.from('wallet_topup_payments')
           .select('id,status,amount_uzs,provider,provider_payment_id,provider_payload,created_at')
           .eq('id', walletTopupId).eq('provider', 'payme').maybeSingle()
         if (topupError) throw topupError
-        if (!topup) return rpcError(body.id, -31050, 'Order not found', 'wallet_topup_id')
-        if (Math.round(Number(topup.amount_uzs) * 100) !== amount) return rpcError(body.id, -31001, 'Incorrect amount')
-        if (topup.provider_payment_id) {
-          if (topup.provider_payment_id !== transactionId) return rpcError(body.id, -31099, 'Other transaction for this order is in progress', 'wallet_topup_id')
-          const priorPayload = (topup.provider_payload || {}) as Record<string, any>
-          const priorPayme = priorPayload.payme || {}
-          return rpcResult(body.id, { create_time: Number(priorPayme.create_time || Date.now()), transaction: topup.id, state: topup.status === 'paid' ? 2 : topup.status === 'cancelled' ? Number(priorPayme.state || -1) : 1 })
+        if (topup) {
+          if (!transactionId || !Number.isFinite(time)) return rpcError(body.id, -31008, 'Operation is not allowed')
+          if (Math.round(Number(topup.amount_uzs) * 100) !== amount) return rpcError(body.id, -31001, 'Incorrect amount')
+          if (topup.provider_payment_id) {
+            if (topup.provider_payment_id !== transactionId) return rpcError(body.id, -31099, 'Other transaction for this order is in progress', 'order_id')
+            const priorPayload = (topup.provider_payload || {}) as Record<string, any>
+            const priorPayme = priorPayload.payme || {}
+            return rpcResult(body.id, { create_time: Number(priorPayme.create_time || Date.now()), transaction: topup.id, state: topup.status === 'paid' ? 2 : topup.status === 'cancelled' ? Number(priorPayme.state || -1) : 1 })
+          }
+          if (topup.status !== 'pending') return rpcError(body.id, -31008, 'Operation is not allowed')
+          const createTime = Date.now()
+          const providerPayload = { ...(topup.provider_payload || {}), payme: { id: transactionId, time, amount, account, create_time: createTime, state: 1 } }
+          const { data: bound, error: bindError } = await admin.from('wallet_topup_payments')
+            .update({ provider_payment_id: transactionId, status: 'processing', provider_payload: providerPayload, updated_at: new Date().toISOString() })
+            .eq('id', topup.id).eq('status', 'pending').is('provider_payment_id', null).select('id').maybeSingle()
+          if (bindError) throw bindError
+          if (!bound) return rpcError(body.id, -31099, 'Other transaction for this order is in progress', 'order_id')
+          return rpcResult(body.id, { create_time: createTime, transaction: topup.id, state: 1 })
         }
-        if (topup.status !== 'pending') return rpcError(body.id, -31008, 'Operation is not allowed')
-        const createTime = Date.now()
-        const providerPayload = { ...(topup.provider_payload || {}), payme: { id: transactionId, time, amount, account, create_time: createTime, state: 1 } }
-        const { data: bound, error: bindError } = await admin.from('wallet_topup_payments')
-          .update({ provider_payment_id: transactionId, status: 'processing', provider_payload: providerPayload, updated_at: new Date().toISOString() })
-          .eq('id', topup.id).eq('status', 'pending').is('provider_payment_id', null).select('id').maybeSingle()
-        if (bindError) throw bindError
-        if (!bound) return rpcError(body.id, -31099, 'Other transaction for this order is in progress', 'wallet_topup_id')
-        return rpcResult(body.id, { create_time: createTime, transaction: topup.id, state: 1 })
+        if (explicitTopupId) return rpcError(body.id, -31050, 'Order not found', 'wallet_topup_id')
       }
-      const orderId = typeof account?.order_id === 'string' ? account.order_id : ''
       if (!transactionId || !orderId || !Number.isFinite(time)) return rpcError(body.id, -31008, 'Operation is not allowed')
       if (!isUuid(orderId)) return rpcError(body.id, -31050, 'Order not found', 'order_id')
 
