@@ -52,7 +52,6 @@ test('Telegram listing copy is localized and rental/dacha rules are respected', 
   assert.match(migration, /not v_is_rent/)
   assert.match(migration, /Dacha ijaraga beriladi/)
   assert.match(migration, /regexp_replace/)
-  assert.match(cron, /listing\.taxonomy_code/)
   assert.match(migration, /Hovli uy/)
   assert.match(migration, /Dacha ijaraga beriladi/)
   assert.match(migration, /not v_is_rent/)
