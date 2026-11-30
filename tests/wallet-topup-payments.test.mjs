@@ -24,6 +24,8 @@ test('wallet settlement credits the ledger once and rejects mismatched provider 
   assert.match(migration, /if v_topup\.status='paid' then/)
   assert.match(migration, /TOPUP_AMOUNT_MISMATCH/)
   assert.match(migration, /TOPUP_TRANSACTION_MISMATCH/)
+  assert.match(migration, /cancel_wallet_topup/)
+  assert.match(migration, /WALLET_REFUND_INSUFFICIENT_BALANCE/)
   assert.match(migration, /type,amount,balance_after,description,status,provider,provider_transaction_id/)
 })
 
@@ -40,6 +42,7 @@ test('provider callbacks confirm wallet deposits only after successful settlemen
   assert.match(paymeCallback, /wallet_topup_id/)
   assert.match(paymeCallback, /const walletTopupId = explicitTopupId || orderId/)
   assert.match(paymeCallback, /complete_wallet_topup/)
+  assert.match(paymeCallback, /cancel_wallet_topup/)
   assert.match(paymeCallback, /method === 'PerformTransaction'/)
 })
 
