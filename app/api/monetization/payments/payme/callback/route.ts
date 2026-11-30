@@ -592,14 +592,14 @@ export async function POST(request: NextRequest) {
         return rpcResult(body.id, { transaction: rentalBooking.id, cancel_time: cancelTime, state })
       }
       const { data: walletTopup, error: walletTopupError } = await admin.from('wallet_topup_payments')
-        .select('id,status,provider_payload').eq('provider', 'payme').eq('provider_payment_id', transactionId).maybeSingle()
+        .select('id,status,amount_uzs,provider_payload').eq('provider', 'payme').eq('provider_payment_id', transactionId).maybeSingle()
       if (walletTopupError) throw walletTopupError
       if (walletTopup) {
         const payload = (walletTopup.provider_payload || {}) as Record<string, any>
         const payme = payload.payme || {}
         if (walletTopup.status === 'cancelled' || walletTopup.status === 'refund_review') {
           if (walletTopup.status === 'refund_review') {
-            console.error('[payme-wallet-refund-review] top-up requires manual review', { topupId: walletTopup.id, transactionId, amountUzs: undefined })
+            console.error('[payme-wallet-refund-review] top-up requires manual review', { topupId: walletTopup.id, transactionId, amountUzs: Number(walletTopup.amount_uzs) })
           }
           return rpcResult(body.id, { transaction: walletTopup.id, cancel_time: Number(payme.cancel_time || Date.now()), state: Number(payme.state || -1) })
         }
