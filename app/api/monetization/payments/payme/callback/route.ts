@@ -148,6 +148,7 @@ function authorized(request: NextRequest) {
 function errorCode(message: string) {
   if (message === 'TRANSACTION_NOT_FOUND') return -31003
   if (message === 'AMOUNT_MISMATCH') return -31001
+  if (message === 'WALLET_REFUND_INSUFFICIENT_BALANCE') return -31007
   if (message === 'TRANSACTION_NOT_ALLOWED') return -31008
   if (message === 'ORDER_NOT_FOUND') return -31050
   // Supabase/Postgres can raise 22P02 when a malformed UUID reaches a UUID column.
@@ -597,15 +598,19 @@ export async function POST(request: NextRequest) {
         const payload = (walletTopup.provider_payload || {}) as Record<string, any>
         const payme = payload.payme || {}
         if (walletTopup.status === 'cancelled') return rpcResult(body.id, { transaction: walletTopup.id, cancel_time: Number(payme.cancel_time || Date.now()), state: Number(payme.state || -1) })
-        if (walletTopup.status === 'paid') return rpcError(body.id, -31007, 'Order has already been completed')
         const cancelTime = Date.now()
-        const state = -1
-        const { error: cancelError } = await admin.from('wallet_topup_payments').update({
-          status: 'cancelled',
-          provider_payload: { ...payload, payme: { ...payme, cancel_reason: reason, cancel_time: cancelTime, state } },
-          updated_at: new Date().toISOString(),
-        }).eq('id', walletTopup.id).eq('status', 'processing')
+        const alreadyPerformed = walletTopup.status === 'paid' || Number(payme.perform_time || 0) > 0
+        const state = alreadyPerformed ? -2 : -1
+        const nextPayload = { ...payload, payme: { ...payme, cancel_reason: reason, cancel_time: cancelTime, state } }
+        const { data: cancelled, error: cancelError } = await admin.rpc('cancel_wallet_topup', {
+          p_topup_id: walletTopup.id,
+          p_provider: 'payme',
+          p_provider_transaction_id: transactionId,
+          p_cancel_reason: reason,
+          p_provider_payload: nextPayload,
+        })
         if (cancelError) throw cancelError
+        if (!cancelled?.cancelled) return rpcError(body.id, -31008, 'Operation is not allowed')
         return rpcResult(body.id, { transaction: walletTopup.id, cancel_time: cancelTime, state })
       }
       const { data: attempt, error } = await admin.from('monetization_payment_attempts').select('id,order_id,status,provider_payload,paid_at').eq('provider', 'payme').eq('provider_payment_id', transactionId).maybeSingle()
