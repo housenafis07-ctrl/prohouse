@@ -28,6 +28,7 @@ create index if not exists wallet_topup_user_created_idx
 alter table public.wallet_topup_payments enable row level security;
 revoke all on public.wallet_topup_payments from anon, authenticated;
 grant select on public.wallet_topup_payments to authenticated;
+grant all on public.wallet_topup_payments to service_role;
 create policy wallet_topup_select_own on public.wallet_topup_payments
   for select to authenticated using (user_id = (select auth.uid()));
 
