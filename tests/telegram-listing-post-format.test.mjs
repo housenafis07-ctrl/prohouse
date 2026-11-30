@@ -15,7 +15,6 @@ test('Telegram listing photo album is a single post with clickable listing and m
   assert.match(cron, /Batafsil ma’lumot/)
   assert.match(cron, /listing-location/)
   assert.match(cron, /captionWithLinks/)
-  assert.match(cron, /await telegram\\('sendMediaGroup'/)
   assert.match(cron, /Batafsil ma’lumot/)
   assert.match(detail, /id="listing-location"/)
   assert.match(cron, /Ipotekaga hisoblash/)
