@@ -1,94 +1,181 @@
 # RoyalHouse Instagram Listing Promotion
 
-## Goal
+## 1. Product goal and fixed customer flow
 
-Let a listing owner buy a time-boxed Instagram promotion that runs from the official RoyalHouse professional Instagram account `@royal.houseuz`. The customer does not connect or use their personal Instagram account.
+Let an owner promote an eligible RoyalHouse listing through the official professional Instagram identity `@royal.houseuz`. Customers do not connect or use their personal Instagram accounts.
 
-Known Meta assets from the user's setup:
-- Instagram professional account ID: `17841469240366445` (`@royal.houseuz`)
-- Meta ad account ID: `1702515410338017`
-- Both assets are currently managed in the existing `1zoomda` Business Portfolio. Keep the legacy `@1_zoomda` account; do not delete or disconnect it.
+Customer flow:
+1. Open an eligible approved listing in the account cabinet and choose **Instagram’da reklama berish** under the existing **Ilgari surish** entry point.
+2. Choose exactly one fixed duration: **1 day, 3 days, or 7 days**. Do not expose daily media-budget tiers, custom budgets, custom audience settings, or arbitrary durations to customers.
+3. Show the fixed UZS total and the included promotion duration before checkout.
+4. Pay once using the existing Click, Payme, or RoyalHouse wallet payment flow.
+5. After confirmed payment, validate listing ownership/status/content and moderation requirements.
+6. Prepare the Meta campaign/ad set/creative/ad as PAUSED; activate at the approved Asia/Tashkent start time and pause at the end time.
+7. Show order status, schedule, Meta delivery metrics, and first-party listing visits in the owner's cabinet.
 
-## Customer journey
+The Instagram service is an additional product, not a replacement for existing TOP, UP, Highlight, Premium, or other promotion products. Preserve their current behavior and existing listing statistics.
 
-1. From an eligible, approved sale/rent listing in the account cabinet, choose **Instagram’da reklama berish**.
-2. Select one of the published duration choices and one of the published daily advertising-budget tiers. The UI shows the exact total price before payment.
-3. The server calculates the quote from an active admin-managed price matrix. The browser never submits a trusted amount. Persist a quote snapshot so later price changes cannot change an existing order.
-4. Customer pays once through existing Click, Payme, or RoyalHouse cash wallet checkout. A single order can be captured only once; provider callbacks and retries must be idempotent.
-5. After payment, the order enters moderation/ready-to-schedule state. Validate listing status, ownership, content, image/video rights, and ad policy before creating any Meta campaign.
-6. The customer chooses the start date/time (Asia/Tashkent). The system creates the Meta campaign/ad set/ad in PAUSED state ahead of time, then activates it at the scheduled start. At end time, pause the ad set/campaign automatically.
-7. Customer can view order status, scheduled dates, exact paid total, delivery status, and measured results in their cabinet.
+## 2. Verified Meta asset inventory and unresolved identity checks
 
-## Product and pricing
+Known from the user's Meta Graph API and Business Settings screenshots:
+- Business Portfolio shown in Business Settings: `royal.houseuz`, business ID `16351015950580688`.
+- Official Instagram professional account: `@royal.houseuz`, Instagram user ID `17841469240366445`.
+- Ad account used in recent successful Graph API reads: `act_1894292318806739` (account name RoyalHouse Ads; account currency USD; timezone Asia/Tashkent).
+- System User: `RoyalHouseAutomation`, ID `61597257863858`.
+- Facebook Page asset shown assigned to the System User: `RoyalHouse.uz`; Content, Ads, and Insights permissions were visibly enabled in the assignment dialog.
+- The System User's assigned assets view showed four assets: RoyalHouse.uz Facebook Page, RoyalHouse Ads ad account, RoyalHouse Ads app, and royal.houseuz Instagram account.
 
-- Use an admin-managed, fixed package matrix: duration days x daily media budget tier.
-- Each matrix row has a fixed UZS media-spend amount, fixed RoyalHouse service fee, optional tax/fee component, and final customer total. Show all components and the one-time total clearly.
-- Do not invent or hardcode commercial prices in application code. Keep package rows inactive until an administrator configures and approves them.
-- Freeze package code, duration, daily budget, media spend, service fee, tax and total on the order at creation.
-- Never accept client-supplied total price or campaign budget as authoritative.
-- Do not promise a guaranteed number of impressions, views, profile visits or leads. Delivery is auction-based and results vary.
+Important unresolved items:
+- The Facebook Page numeric ID has not yet been returned by the Graph API calls tried so far (`me/accounts`, `me/businesses`, and `act_1894292318806739/promote_pages` returned empty data). Do not infer or invent the Page ID. Resolve it using the Business Portfolio's Page asset details or an authorized Page-edge query.
+- An older draft of this document incorrectly listed ad account `1702515410338017` and the `1zoomda` Business Portfolio. Those are not the IDs/portfolio shown in the latest Meta screenshots. Use `act_1894292318806739` as the current candidate, then verify it from the backend token before enabling production.
+- Keep legacy `@1_zoomda` assets intact; do not delete or disconnect them.
+- Earlier API reads confirmed the ad account was active and returned USD / Asia-Tashkent, but a separate Ads Manager screenshot showed a failed last payment / billing warning. Billing status must be checked again before any live spend.
+- A System User token was created with `ads_management`, `ads_read`, `business_management`, and `instagram_basic`; never put the token in client code, screenshots, commits, or logs. Backend verification and App Review/access-tier requirements remain release gates.
+- A prior attempt to create a creative from an existing Instagram media post failed because the source post was created by an app in Development Mode. Do not make that the only creative path. Test a website-click creative using a new unpublished Page story / `object_story_spec` with the official Instagram actor, subject to Meta's current API validation.
 
-## Destination and measurement
+## 3. Media budget and editable 3x selling-price rule
+
+### Objective
+
+The ad objective is **Traffic → Website**, with the destination being the promoted RoyalHouse listing URL and optimization for **Link Clicks** (or Landing Page Views only if a separate tested budget floor is configured). The customer is buying a time-limited promotion service, not a guaranteed number of clicks.
+
+### Platform minimum vs recommended operating budget
+
+The current Meta Graph API Ad Set reference describes a lowest-cost, no-bid-cap minimum daily budget of **USD 2.50** for the Clicks/Likes/Video Views billing-event group. The minimum is validated by Meta at ad-set creation and converted for non-USD account currencies. This is a platform budget floor, not a promised CPC (cost per click), not a guarantee that a click will be delivered, and not a performance recommendation.
+
+Meta's Advertiser Success Center recommends **USD 5–10 per day** for website Traffic campaigns (Landing Page Views or Link Clicks) and at least seven days for learning/optimization. Therefore:
+- USD 2.50/day is the lowest documented API budget floor to validate for the selected Link Clicks configuration.
+- USD 5/day is the more realistic initial commercial/recommended daily test budget.
+- A 1-day package can satisfy a technical minimum but is not expected to receive the same optimization benefit as a longer campaign.
+- Before enabling sales, create a PAUSED ad set against the actual RoyalHouse account and verify Meta accepts the exact objective, optimization goal, billing event, currency conversion, and budget. If Meta returns a higher account-specific minimum, that returned value becomes the configurable floor; never silently underfund the ad.
+
+### Initial editable price calculation
+
+For an initial transparent calculation, use the documented USD 2.50/day floor and the Central Bank of Uzbekistan USD reference rate dated **2026-12-08: 1 USD = 12,101.96 UZS**. This FX rate is a dated planning snapshot, not a permanent hard-coded rate.
+
+- Media budget per day: USD 2.50 × 12,101.96 = **30,254.90 UZS**.
+- Selling-price multiplier: **3.0× media spend**.
+- Initial customer price = total media spend × 3.0, rounded **up** to the next 1,000 UZS.
+- RoyalHouse gross service margin before provider fees, taxes, refunds, and operating costs = customer price − media spend. This is not net profit.
+
+| Package | Meta media spend at USD 2.50/day | Initial 3× customer price (rounded up to 1,000 UZS) |
+|---|---:|---:|
+| 1 day | 30,254.90 UZS | **91,000 UZS** |
+| 3 days | 90,764.70 UZS | **273,000 UZS** |
+| 7 days | 211,784.30 UZS | **636,000 UZS** |
+
+These are provisional starting prices calculated from the lowest documented API floor, not a guarantee of actual advertising results or actual CPC. If the operational budget is changed to USD 5/day, the initial 3× rounded prices become 182,000 UZS (1 day), 545,000 UZS (3 days), and 1,272,000 UZS (7 days), using the same dated FX rate.
+
+### Admin configurability — mandatory
+
+Do not hard-code these prices or the multiplier in application code. Add an admin-only pricing configuration with:
+- Enabled/disabled status per 1/3/7-day package.
+- Duration (fixed values 1, 3, 7; not customer-editable).
+- Daily Meta media budget in USD (initially 2.50; admin-editable but never below the latest verified Meta account/API minimum).
+- FX rate and FX rate effective date (admin-editable; store a snapshot on each order).
+- RoyalHouse markup multiplier (initially 3.0; admin-editable).
+- Rounding step (initially 1,000 UZS; admin-editable).
+- Optional separately configured payment-provider fee/tax components, displayed transparently.
+- Final UZS price, calculated and previewed by the server before an admin activates the package.
+
+Server calculation:
+`media_spend_uzs = daily_budget_usd × duration_days × fx_rate_uzs`
+`base_customer_price_uzs = media_spend_uzs × markup_multiplier`
+`customer_total_uzs = round_up(base_customer_price_uzs, rounding_step) + configured_fees_and_taxes`
+
+Freeze package code, duration, daily budget, FX rate/date, media spend, multiplier, rounding rule, fees/taxes, and final total in the order snapshot. A later admin price change must not alter an existing order. The browser must never submit a trusted price, media budget, or multiplier.
+
+Never promise a guaranteed number of clicks, impressions, reach, profile visits, or leads. Meta auction delivery and CPC vary by audience, creative, placement, season, competition, and account status.
+
+## 4. Existing RoyalHouse monetization architecture — preserve and extend
+
+Repository review on the current `main` branch confirms:
+- `app/account/monetization/page.tsx` already loads the `monetization_products` catalog and lists existing monetization products.
+- `app/account/listings/PromotionButtonInjector.tsx` already adds **Ilgari surish** and routes to `/account/monetization?listingId=...`.
+- Migration `20260908165000_monetization_p0_catalog_orders_entitlements.sql` defines `monetization_products`, `monetization_orders`, `monetization_order_items`, `monetization_entitlements`, and the ownership-checked `create_monetization_order` RPC.
+- Migration `20261007160000_harden_payme_checkout_and_transaction_flow.sql` hardens Click/Payme payment-attempt creation and idempotency for monetization orders.
+
+Implementation must first inspect the current checkout route, payment callbacks, wallet debit RPC, admin product editor, and current schema on the target branch. Prefer extending the existing catalog/order/payment abstraction where its semantics safely fit; do not create duplicate generic payment/order infrastructure. Use dedicated Instagram campaign/order-detail tables only for Meta-specific lifecycle, scheduling, IDs, metrics, and audit data where needed.
+
+The current monetization page contains an outdated description suggesting real payment is not yet taken; verify and correct customer-facing copy only after confirming the actual checkout flow and provider status. Do not infer production payment readiness from a migration's existence.
+
+## 5. Customer destination and measurement
 
 - The ad identity is always the official `@royal.houseuz` account.
-- The ad click-through should open the promoted RoyalHouse listing detail page (not a seller's private Instagram account). Use a signed/opaque promotion click URL or first-party redirect with order/listing attribution and UTM tags.
-- Record unique and total listing visits attributable to each promotion separately from ordinary listing views. Deduplicate unique visitors using privacy-conscious first-party identifiers and a defined time window; do not expose visitor identities to sellers.
-- Sync Meta Ads Insights metrics where available: spend, impressions, reach, clicks, video plays/views, and Instagram profile visits. Distinguish Meta-reported profile visits from first-party listing-page visits.
-- In the cabinet, show Meta delivery metrics and first-party listing opens as separate metric groups, with last sync time and reporting period.
+- Ad click-through opens the promoted RoyalHouse listing detail page, not a seller's personal Instagram account.
+- Use a first-party tracked redirect or signed opaque click URL with order/listing attribution and UTM tags.
+- Count paid-attributed unique and total listing visits separately from ordinary listing views. Use privacy-conscious deduplication and never expose visitor identities to sellers.
+- Sync Meta Ads Insights where available: spend, impressions, reach, clicks, video plays/views, and profile visits.
+- Keep Meta-reported delivery/profile metrics separate from first-party RoyalHouse listing opens. Show reporting period and last sync timestamp.
 
-## Campaign automation
+## 6. Campaign lifecycle and scheduler
 
-- Meta Marketing API integration must be server-side only. Never expose Meta access tokens to the browser or logs.
-- Pin the official Instagram actor/account ID and configured ad account. Reject any campaign payload that tries to substitute another Instagram identity.
-- Create campaign, ad set and creative/ad in paused state. Persist Meta IDs and idempotency keys before activation.
-- Use an explicit lifecycle: `draft -> awaiting_payment -> paid_pending_review -> approved_scheduled -> preparing -> scheduled -> active -> completed`; include terminal `rejected`, `cancelled`, `failed`, and `refund_review` states where appropriate.
-- A worker/cron endpoint must use a secret, process due start/end jobs idempotently, use row locks/leases, and record attempts/errors. Do not assume Vercel Hobby supports frequent cron schedules; check current plan limits and choose a supported cadence or external scheduler.
-- At end time, pause delivery. Never delete campaigns automatically; retain IDs and audit history.
-- If Meta rejects the creative, the account is restricted, or the API fails, keep a clear status and do not silently spend a different amount or extend the schedule.
+Use explicit lifecycle:
+`draft -> awaiting_payment -> paid_pending_review -> approved_scheduled -> preparing -> scheduled -> active -> completed`
+with terminal/exception states `rejected`, `cancelled`, `failed`, and `refund_review`.
 
-## Security and compliance
+- Server-only Meta client; pin the official Instagram actor and configured ad account.
+- Create campaign/ad set/creative/ad as PAUSED. Persist Meta IDs and idempotency keys before activation.
+- Worker/cron must process due start/end jobs idempotently, use row locks/leases, retry safely, and write audit events.
+- Confirm the deployed Vercel plan's cron limits; do not assume frequent Hobby cron execution. Use an approved external scheduler if required.
+- At end time, pause delivery; do not delete Meta objects.
+- Meta rejection, billing restriction, or API failure must produce a visible failed/review state. Do not silently increase spend, extend duration, or create duplicate campaigns.
 
-- Enforce authenticated ownership of the listing and promotion order on every customer endpoint.
-- Keep Meta credentials in server-side environment variables / secure secrets only.
-- Require the correct Meta Marketing API permissions and access level, app review where required, business verification where applicable, and a stable system-user token with access to the intended ad account and Instagram asset.
-- Add admin controls for package pricing, moderation, campaign pause/cancel, and audit history; require privileged server-side roles.
-- Never launch a paid campaign before verified payment, moderation approval, valid schedule, and available configured Meta integration.
-- Do not use the 1zoomda Facebook Page or legacy Instagram identity as the ad identity for RoyalHouse promotions.
+## 7. Security and moderation
 
-## Implementation slices
+- Enforce authenticated listing ownership and eligible/approved listing status on every customer endpoint.
+- Meta credentials stay in server-side environment variables / secure secrets only.
+- Require the correct Marketing API permissions/access level and App Review/business verification only where Meta requires them for the exact operation.
+- Admin-only package pricing, moderation, campaign pause/cancel, and audit history.
+- Never create a live campaign before verified payment, moderation approval, valid schedule, confirmed account billing, and a successful PAUSED preparation test.
+- No client-supplied ad account, Page ID, Instagram actor ID, destination URL, media budget, or customer total can override server configuration.
 
-### Slice 1 — product foundation
-- Add promotion package matrix and promotion order schema with RLS disabled for direct client writes; expose access only through ownership-checked server APIs and service-role worker.
-- Add server quote/order creation APIs and cabinet UI for listing selection, duration, daily budget tier, scheduled start, fixed one-time total, and payment.
-- Reuse the existing Click/Payme monetization payment-attempt adapter and wallet payment only after ensuring wallet checkout can safely support this new product type.
-- Add tests for price tampering, ownership, idempotent order creation/payment, and schedule validation.
+## 8. Implementation plan and release gates
 
-### Slice 2 — Meta integration
-- Add a server-only Meta Marketing API client, account/Instagram identity validation, campaign creation in PAUSED state, and safe error mapping.
-- Add admin moderation and Meta campaign state visibility.
-- Add integration tests with mocked Graph API responses.
+### Phase 1 — audit and specification (current phase)
+- Correct this document to the fixed 1/3/7-day model and the editable 3× pricing rule.
+- Verify current Meta business/page/ad-account/Instagram IDs and resolve the missing Page ID.
+- Inspect existing promotion UI, product catalog, order creation, payment-attempt/callback flows, wallet, admin pricing UI, and listing statistics.
+- Verify Supabase Production backup/PITR before proposing any Production migration.
+- No production schema changes, campaign spend, merge, or deployment.
 
-### Slice 3 — scheduler and reporting
-- Add due-job processor to activate/pause campaigns at exact Asia/Tashkent times, with retries and audit events.
-- Sync Ads Insights and store daily metric snapshots.
-- Add tracked listing redirect and owner dashboard metrics for paid-attributed listing visits.
-- Verify scheduled start/end behavior and reporting in Preview before any production rollout.
+### Phase 2 — schema and pricing
+- Add additive schema for Meta-specific campaign/order lifecycle and pricing settings only where existing catalog/order structures cannot safely represent the requirement.
+- Add RLS, ownership checks, admin authorization, immutable order price snapshots, and migration tests.
+- Keep packages disabled until the Meta budget floor and actual price configuration are confirmed.
 
-## Release gates / current blockers
+### Phase 3 — customer/admin UI and payment
+- Add Instagram promotion as a distinct option within the existing **Ilgari surish** flow.
+- Customer selects only 1, 3, or 7 days.
+- Admin controls prices, media budget, multiplier, FX rate, rounding, fees/taxes, enablement, and moderation.
+- Reuse existing Click/Payme/wallet integrations after testing idempotency, refunds, and product-type handling.
 
-- No Meta Marketing API access token or app permissions have been verified by the application yet. The Business Portfolio and ad-account UI linkage alone do not prove API access.
-- Confirm Meta App has `ads_management` and `ads_read` access, appropriate business/Instagram permissions, required App Review / Standard Access, and an authorized system-user token for the correct assets.
-- Confirm which Facebook Page is linked to `@royal.houseuz`; the currently visible ad account belongs to the 1zoomda portfolio and Ads Manager previously reported that the selected Facebook Page was missing or inaccessible.
-- Pricing amounts are intentionally not set here; an admin must configure the fixed matrix before any package can be sold.
-- No Production database migration, Meta campaign, ad spend, merge, or deployment is authorized by this plan.
+### Phase 4 — Meta Marketing API
+- Validate token from server environment and confirm the intended ad account, Page, and Instagram actor.
+- Build a server-only API client, media upload, website-click creative, paused campaign/ad set/ad creation, safe error mapping, and idempotency.
+- Add mocked Graph API tests plus a real PAUSED test in the authorized Meta account.
 
-## Acceptance criteria
+### Phase 5 — scheduler and reporting
+- Add start/end worker, retries, audit events, Insights sync, and tracked listing redirect.
+- Keep Meta metrics and RoyalHouse site analytics separate.
+- Test exact Asia/Tashkent start/end behavior.
 
-- Customer sees one exact UZS total and pays once.
-- Repeated callbacks/retries never debit twice or create duplicate campaigns.
+### Phase 6 — Preview QA and controlled Production release
+- Run payment, ownership, price-tampering, duplicate-callback, scheduling, Meta API, metrics, and legacy TOP/UP regression tests.
+- Verify Supabase Production backup/PITR and migration compatibility.
+- Apply additive Production migration only after explicit approval.
+- Merge and deploy only after Preview checks pass and the user authorizes release.
+- Real ad spend/activation requires separate explicit authorization.
+
+## 9. Acceptance criteria
+
+- Customer sees exactly three duration options: 1, 3, and 7 days; no custom daily budget selection.
+- Admin can edit package enablement, media budget, FX rate, multiplier, rounding, fees/taxes, and final price.
+- Server computes price; client price/budget tampering is rejected.
+- Each paid order is captured once; repeated callbacks do not double-charge or duplicate campaigns.
 - Only approved, owned, eligible listings can be promoted.
-- The campaign always uses `@royal.houseuz` and the intended ad account.
-- The ad starts and stops at the selected Tashkent-local times.
-- Cabinet distinguishes reach/impressions/clicks/profile visits from attributable listing-page visits.
-- Customer-facing views never reveal another visitor's personal identity.
-- All operations are auditable and failures are visible; no campaign launches or spends before all gates pass.
+- Every ad uses the official `@royal.houseuz` identity and verified RoyalHouse ad account/Page.
+- Campaign starts and stops at the approved Asia/Tashkent schedule.
+- Cabinet shows Meta delivery metrics separately from attributed RoyalHouse listing visits.
+- Existing TOP/UP and listing statistics remain unchanged.
+- All actions/errors are auditable; no campaign spends before all gates pass.
