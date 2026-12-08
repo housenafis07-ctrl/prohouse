@@ -97,9 +97,19 @@ Repository review on the current `main` branch confirms:
 
 Implementation must first inspect the current checkout route, payment callbacks, wallet debit RPC, admin product editor, and current schema on the target branch. Prefer extending the existing catalog/order/payment abstraction where its semantics safely fit; do not create duplicate generic payment/order infrastructure. Use dedicated Instagram campaign/order-detail tables only for Meta-specific lifecycle, scheduling, IDs, metrics, and audit data where needed.
 
-The current monetization page contains an outdated description suggesting real payment is not yet taken; verify and correct customer-facing copy only after confirming the actual checkout flow and provider status. Do not infer production payment readiness from a migration's existence.
+The current monetization page contains a generic product catalog and existing checkout entry point. The repository also contains an admin pricing API/page (`app/api/admin/monetization-pricing/route.ts`, `app/admin/monetization-pricing/page.tsx`) and price audit history (`monetization_price_audit`), so the Instagram package editor should extend this existing admin pricing experience rather than introduce a separate disconnected price console. Existing Click and Payme callbacks and payment-attempt infrastructure are present; their support for the new Instagram product type must be tested. The existing bonus-wallet promotion RPC explicitly allows only `top`, `up`, `highlight`, and `premium`; Instagram promotion is not automatically wallet-compatible and requires a deliberate, tested extension or must be excluded from wallet payment in the first release. Do not infer production payment readiness from a migration's existence.
 
-## 5. Customer destination and measurement
+## 5. First-phase repository audit findings (main branch snapshot inspected 2026-12-08)
+
+- Existing seller entry point: `app/account/listings/PromotionButtonInjector.tsx` injects **Ilgari surish** and preserves the selected listing ID in `/account/monetization?listingId=...`.
+- Existing product UI: `app/account/monetization/page.tsx` reads `monetization_products`; it currently exposes existing monetization products and must gain a distinct Instagram promotion product without changing TOP/UP behavior.
+- Existing admin pricing UI/API: `app/admin/monetization-pricing/page.tsx` and `app/api/admin/monetization-pricing/route.ts`; existing price audit table is `monetization_price_audit`. Extend these for Instagram package pricing controls and audit rather than creating a parallel pricing admin.
+- Existing order/payment foundation: `monetization_products`, `monetization_orders`, `monetization_order_items`, `monetization_payment_attempts`, Click webhook, Payme callback, and `create_monetization_payment_attempt` already exist in the repository. Confirm current deployed schema and runtime behavior before extending.
+- Existing wallet bonus purchase function is restricted to product types `top`, `up`, `highlight`, and `premium`; Instagram promotion requires an explicit safe extension or must not be offered via bonus wallet initially.
+- Existing `listing_promotions` logic supports current ranking promotions. Instagram ad delivery must be tracked separately and must not be represented as a TOP/UP ranking entitlement.
+- No Instagram Marketing API integration or Instagram campaign tables were found in the searched main-branch code. This is a code-search audit, not a full local build/test run.
+
+## 6. Customer destination and measurement
 
 - The ad identity is always the official `@royal.houseuz` account.
 - Ad click-through opens the promoted RoyalHouse listing detail page, not a seller's personal Instagram account.
@@ -108,7 +118,7 @@ The current monetization page contains an outdated description suggesting real p
 - Sync Meta Ads Insights where available: spend, impressions, reach, clicks, video plays/views, and profile visits.
 - Keep Meta-reported delivery/profile metrics separate from first-party RoyalHouse listing opens. Show reporting period and last sync timestamp.
 
-## 6. Campaign lifecycle and scheduler
+## 7. Campaign lifecycle and scheduler
 
 Use explicit lifecycle:
 `draft -> awaiting_payment -> paid_pending_review -> approved_scheduled -> preparing -> scheduled -> active -> completed`
@@ -121,7 +131,7 @@ with terminal/exception states `rejected`, `cancelled`, `failed`, and `refund_re
 - At end time, pause delivery; do not delete Meta objects.
 - Meta rejection, billing restriction, or API failure must produce a visible failed/review state. Do not silently increase spend, extend duration, or create duplicate campaigns.
 
-## 7. Security and moderation
+## 8. Security and moderation
 
 - Enforce authenticated listing ownership and eligible/approved listing status on every customer endpoint.
 - Meta credentials stay in server-side environment variables / secure secrets only.
@@ -130,7 +140,7 @@ with terminal/exception states `rejected`, `cancelled`, `failed`, and `refund_re
 - Never create a live campaign before verified payment, moderation approval, valid schedule, confirmed account billing, and a successful PAUSED preparation test.
 - No client-supplied ad account, Page ID, Instagram actor ID, destination URL, media budget, or customer total can override server configuration.
 
-## 8. Implementation plan and release gates
+## 9. Implementation plan and release gates
 
 ### Phase 1 — audit and specification (current phase)
 - Correct this document to the fixed 1/3/7-day model and the editable 3× pricing rule.
@@ -167,7 +177,7 @@ with terminal/exception states `rejected`, `cancelled`, `failed`, and `refund_re
 - Merge and deploy only after Preview checks pass and the user authorizes release.
 - Real ad spend/activation requires separate explicit authorization.
 
-## 9. Acceptance criteria
+## 10. Acceptance criteria
 
 - Customer sees exactly three duration options: 1, 3, and 7 days; no custom daily budget selection.
 - Admin can edit package enablement, media budget, FX rate, multiplier, rounding, fees/taxes, and final price.
