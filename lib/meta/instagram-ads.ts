@@ -1,0 +1,129 @@
+import 'server-only'
+
+const GRAPH_VERSION = process.env.META_GRAPH_API_VERSION?.trim() || 'v27.0'
+
+export type MetaAssetCheck = {
+  ok: boolean
+  id?: string
+  name?: string
+  username?: string
+  currency?: string
+  timezone_name?: string
+  error_code?: number
+  error_subcode?: number
+  error_type?: string
+  message?: string
+}
+
+export type MetaDiagnostics = {
+  configured: {
+    accessToken: boolean
+    adAccountId: boolean
+    pageId: boolean
+    instagramUserId: boolean
+  }
+  graphVersion: string
+  adAccount: MetaAssetCheck
+  page: MetaAssetCheck
+  instagram: MetaAssetCheck
+  checkedAt: string
+}
+
+function cleanId(value: string | undefined, prefix?: string) {
+  const raw = value?.trim() || ''
+  return prefix && raw.startsWith(prefix) ? raw.slice(prefix.length) : raw
+}
+
+function graphError(payload: any): MetaAssetCheck {
+  const error = payload?.error || {}
+  return {
+    ok: false,
+    ...(Number.isFinite(Number(error.code)) ? { error_code: Number(error.code) } : {}),
+    ...(Number.isFinite(Number(error.error_subcode)) ? { error_subcode: Number(error.error_subcode) } : {}),
+    ...(typeof error.type === 'string' ? { error_type: error.type } : {}),
+    message: typeof error.message === 'string' ? error.message.slice(0, 500) : 'Meta Graph API request failed',
+  }
+}
+
+async function getGraphObject(path: string, token: string, fields: string): Promise<Record<string, unknown> | MetaAssetCheck> {
+  const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${path}`)
+  url.searchParams.set('fields', fields)
+  url.searchParams.set('access_token', token)
+
+  let response: Response
+  try {
+    response = await fetch(url, { method: 'GET', cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+  } catch (error) {
+    return { ok: false, error_type: 'NETWORK_ERROR', message: error instanceof Error ? error.message.slice(0, 300) : 'Meta API network error' }
+  }
+
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok || payload?.error) return graphError(payload)
+  return payload as Record<string, unknown>
+}
+
+function isError(value: Record<string, unknown> | MetaAssetCheck): value is MetaAssetCheck {
+  return value.ok === false
+}
+
+/**
+ * Read-only preflight. This function never creates or changes Meta objects.
+ * Tokens and full request URLs are deliberately excluded from returned data.
+ */
+export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
+  const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
+  const adAccountId = cleanId(process.env.META_AD_ACCOUNT_ID, 'act_')
+  const pageId = cleanId(process.env.META_PAGE_ID)
+  const instagramUserId = cleanId(process.env.META_INSTAGRAM_USER_ID)
+
+  const configured = {
+    accessToken: Boolean(token),
+    adAccountId: Boolean(adAccountId),
+    pageId: Boolean(pageId),
+    instagramUserId: Boolean(instagramUserId),
+  }
+
+  const missing = (label: string): MetaAssetCheck => ({
+    ok: false,
+    error_type: 'MISSING_CONFIGURATION',
+    message: `Missing server configuration: ${label}`,
+  })
+
+  if (!token) {
+    const failure = missing('META_SYSTEM_USER_ACCESS_TOKEN')
+    return {
+      configured,
+      graphVersion: GRAPH_VERSION,
+      adAccount: adAccountId ? failure : missing('META_AD_ACCOUNT_ID'),
+      page: pageId ? failure : missing('META_PAGE_ID'),
+      instagram: instagramUserId ? failure : missing('META_INSTAGRAM_USER_ID'),
+      checkedAt: new Date().toISOString(),
+    }
+  }
+
+  const [accountRaw, pageRaw, instagramRaw] = await Promise.all([
+    adAccountId ? getGraphObject(`act_${adAccountId}`, token, 'id,name,account_status,currency,timezone_name') : Promise.resolve(missing('META_AD_ACCOUNT_ID')),
+    pageId ? getGraphObject(pageId, token, 'id,name') : Promise.resolve(missing('META_PAGE_ID')),
+    instagramUserId ? getGraphObject(instagramUserId, token, 'id,username') : Promise.resolve(missing('META_INSTAGRAM_USER_ID')),
+  ])
+
+  const adAccount: MetaAssetCheck = isError(accountRaw)
+    ? accountRaw
+    : {
+        ok: true,
+        id: String(accountRaw.id || ''),
+        name: String(accountRaw.name || ''),
+        currency: String(accountRaw.currency || ''),
+        timezone_name: String(accountRaw.timezone_name || ''),
+      }
+
+  const page: MetaAssetCheck = isError(pageRaw)
+    ? pageRaw
+    : { ok: true, id: String(pageRaw.id || ''), name: String(pageRaw.name || '') }
+
+  const instagram: MetaAssetCheck = isError(instagramRaw)
+    ? instagramRaw
+    : { ok: true, id: String(instagramRaw.id || ''), username: String(instagramRaw.username || '') }
+
+  return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, checkedAt: new Date().toISOString() }
+}
