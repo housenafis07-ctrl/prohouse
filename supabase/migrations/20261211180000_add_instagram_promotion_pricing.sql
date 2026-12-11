@@ -67,11 +67,11 @@ begin
     select * into v_old_product from public.monetization_products where code=v_code for update;
     if not found then raise exception 'INSTAGRAM_PRODUCT_MISSING: %', v_code; end if;
     update public.monetization_products
-      set price_uzs=v_price, duration_days=v_days, active=false,
+      set price_uzs=v_price, duration_days=v_days, active=p_sales_enabled,
           metadata=coalesce(metadata,'{}'::jsonb) || jsonb_build_object(
             'channel','instagram','duration_days',v_days,'daily_budget_usd',p_daily_budget_usd,
             'fx_rate_uzs',p_fx_rate_uzs,'markup_multiplier',p_markup_multiplier,
-            'rounding_step_uzs',p_rounding_step_uzs,'availability','planned'
+            'rounding_step_uzs',p_rounding_step_uzs,'availability',case when p_sales_enabled then 'enabled' else 'planned' end
           ),
           updated_at=now()
       where code=v_code;
