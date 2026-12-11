@@ -23,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const db = serviceClient()
   const { data: campaign, error: campaignError } = await db.from('instagram_ad_campaigns')
-    .select('id,order_id,order_item_id,user_id,listing_id,duration_days,status,starts_at,ends_at,meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id')
+    .select('id,order_id,order_item_id,user_id,listing_id,duration_days,status,starts_at,ends_at,meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id,attempt_count')
     .eq('id', id).maybeSingle()
   if (campaignError) return NextResponse.json({ error: 'CAMPAIGN_LOOKUP_FAILED' }, { status: 500 })
   if (!campaign) return NextResponse.json({ error: 'CAMPAIGN_NOT_FOUND' }, { status: 404 })
@@ -46,7 +46,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!diagnostics.adAccount.ok || !diagnostics.page.ok || !diagnostics.instagram.ok) {
       return NextResponse.json({ error: 'META_ASSET_PREFLIGHT_FAILED', diagnostics }, { status: 424 })
     }
-    const startsAt = new Date()
+    const startsAt = new Date(Date.now() + 5 * 60 * 1000)
     const endsAt = new Date(startsAt.getTime() + campaign.duration_days * 24 * 60 * 60 * 1000)
     const { data: updated, error: updateError } = await db.from('instagram_ad_campaigns')
       .update({ status: 'approved_scheduled', starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), updated_at: startsAt.toISOString() })
