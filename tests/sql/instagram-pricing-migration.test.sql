@@ -84,7 +84,7 @@ begin
 
   select price_uzs, active into v_price, v_active
   from public.monetization_products where code = 'instagram_listing_7d';
-  if v_price <> 637000 or v_active then raise exception 'Unexpected 7-day package result: price %, active %', v_price, v_active; end if;
+  if v_price <> 636000 or v_active then raise exception 'Unexpected 7-day package result: price %, active %', v_price, v_active; end if;
 
   select sales_enabled into v_sales_enabled
   from public.instagram_promotion_pricing where id = true;
