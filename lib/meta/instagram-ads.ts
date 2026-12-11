@@ -48,11 +48,15 @@ function graphError(payload: any): MetaAssetCheck {
 async function getGraphObject(path: string, token: string, fields: string): Promise<Record<string, unknown> | MetaAssetCheck> {
   const url = new URL(`https://graph.facebook.com/${GRAPH_VERSION}/${path}`)
   url.searchParams.set('fields', fields)
-  url.searchParams.set('access_token', token)
 
   let response: Response
   try {
-    response = await fetch(url, { method: 'GET', cache: 'no-store', signal: AbortSignal.timeout(15_000) })
+    response = await fetch(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    })
   } catch (error) {
     return { ok: false, error_type: 'NETWORK_ERROR', message: error instanceof Error ? error.message.slice(0, 300) : 'Meta API network error' }
   }
