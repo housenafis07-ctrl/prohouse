@@ -12,7 +12,7 @@ function authorized(request: Request) {
 
 async function dispatch(request: Request) {
   if (!authorized(request)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  if (process.env.META_ADS_LIVE_ENABLED !== 'true') {
+  if (process.env.META_ADS_LIVE_ENABLED !== 'true' || process.env.META_ADS_SCHEDULER_ENABLED !== 'true' || process.env.META_ADS_BILLING_VERIFIED !== 'true') {
     return NextResponse.json({ ok: true, skipped: true, reason: 'META_ADS_RELEASE_GATE_CLOSED' })
   }
 
