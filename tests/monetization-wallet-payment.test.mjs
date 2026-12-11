@@ -19,6 +19,7 @@ test('wallet payment uses verified account session and service-role RPC', () => 
   assert.match(route, /readAccountSession/)
   assert.match(route, /pay_monetization_order_from_wallet/)
   assert.match(route, /notifyTelegramMonetizationPayment/)
+  assert.match(route, /INSTAGRAM_LISTING_NOT_ELIGIBLE/)
 })
 
 test('wallet debit is locked, idempotent, and supports Telegram plus eligible Instagram promotion orders', () => {
