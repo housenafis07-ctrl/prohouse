@@ -11,6 +11,7 @@ const money=(value:number)=>new Intl.NumberFormat('uz-UZ',{maximumFractionDigits
 export default function InstagramPricingPage(){
   const [config,setConfig]=useState<Config|null>(null)
   const [products,setProducts]=useState<Product[]>([])
+  const [salesEnabled,setSalesEnabled]=useState(false)
   const [draft,setDraft]=useState({dailyBudgetUsd:'2.50',fxRateUzs:'12101.96',markupMultiplier:'3',roundingStepUzs:'1000'})
   const [loading,setLoading]=useState(true)
   const [saving,setSaving]=useState(false)
@@ -24,7 +25,7 @@ export default function InstagramPricingPage(){
       const data=await response.json().catch(()=>({}))
       if(response.status===401||response.status===403){window.location.href='/admin';return}
       if(!response.ok)throw new Error(data.error||'Sozlamalar yuklanmadi')
-      setConfig(data.config);setProducts(data.products||[])
+      setConfig(data.config);setProducts(data.products||[]);setSalesEnabled(Boolean(data.config?.sales_enabled))
       if(data.config)setDraft({
         dailyBudgetUsd:String(data.config.daily_budget_usd),
         fxRateUzs:String(data.config.fx_rate_uzs),
@@ -46,11 +47,11 @@ export default function InstagramPricingPage(){
     try{
       const response=await fetch('/api/admin/instagram-pricing',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         dailyBudgetUsd:Number(draft.dailyBudgetUsd),fxRateUzs:Number(draft.fxRateUzs),
-        markupMultiplier:Number(draft.markupMultiplier),roundingStepUzs:Number(draft.roundingStepUzs),salesEnabled:false
+        markupMultiplier:Number(draft.markupMultiplier),roundingStepUzs:Number(draft.roundingStepUzs),salesEnabled
       })})
       const data=await response.json().catch(()=>({}))
       if(!response.ok)throw new Error(data.error||'Saqlanmadi')
-      setNotice('Instagram tariflari hisoblandi va katalogga yozildi. Paketlar sotuvga chiqarilmadi.')
+      setNotice(salesEnabled?'Instagram paketlari faollashtirildi.':'Instagram tariflari saqlandi; paketlar sotuvdan yopildi.')
       await load()
     }catch(e){setError(e instanceof Error?e.message:'Saqlashda xatolik')}finally{setSaving(false)}
   }
@@ -74,6 +75,7 @@ export default function InstagramPricingPage(){
             <label className="text-sm font-bold">Yaxlitlash qadami (UZS)<input type="number" min="1" step="1000" value={draft.roundingStepUzs} onChange={e=>setDraft(v=>({...v,roundingStepUzs:e.target.value}))} className="mt-1 w-full rounded-xl border p-3"/></label>
           </div>
           <div className="mt-6 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-b text-xs text-slate-500"><tr><th className="py-3">Paket</th><th className="py-3">Meta media xarajati</th><th className="py-3">Mijoz narxi (3× qoida)</th></tr></thead><tbody>{preview.map(row=><tr key={row.days} className="border-b"><td className="py-3 font-bold">{row.days} kun</td><td className="py-3">{money(row.media)}</td><td className="py-3 font-black text-emerald-700">{money(row.price)}</td></tr>)}</tbody></table></div>
+          <label className="mt-5 flex items-start gap-3 rounded-xl border p-4 text-sm"><input type="checkbox" checked={salesEnabled} onChange={e=>setSalesEnabled(e.target.checked)} className="mt-1"/><span><b>Instagram paketlarini sotuvga chiqarish</b><span className="mt-1 block text-xs text-slate-500">Faqat META_ADS_LIVE_ENABLED, META_ADS_SCHEDULER_ENABLED, META_ADS_BILLING_VERIFIED va Meta aktivlari serverda tasdiqlangan bo‘lsa saqlanadi.</span></span></label>
           <button onClick={()=>void save()} disabled={saving||preview.length!==3} className="mt-5 rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{saving?'Saqlanmoqda…':'Hisoblash va saqlash'}</button>
         </section>
         <section className="rounded-3xl bg-white p-6 shadow-sm"><h2 className="text-xl font-black">Katalogdagi paketlar</h2><div className="mt-4 space-y-3">{products.map(p=><div key={p.code} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4"><div><b>{p.name}</b><p className="text-xs text-slate-500">{p.code} · {p.duration_days} kun</p></div><div className="text-right"><b>{money(Number(p.price_uzs))}</b><p className="text-xs text-amber-700">{p.active?'Faol':'Sotuv yopiq'}</p></div></div>)}</div></section>
