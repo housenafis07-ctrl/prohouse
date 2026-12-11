@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/developer-platform-foundation]
   push:
-    branches: [main, feat/developer-platform-foundation]
+    branches: [main, feat/developer-platform-foundation, feat/instagram-listing-promotion]
 
 jobs:
   build:
