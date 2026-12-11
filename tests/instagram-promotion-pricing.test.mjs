@@ -22,8 +22,9 @@ test('Instagram pricing updates are superadmin-only and server-calculated', () =
   assert.match(migration, /grant execute on function public\.admin_update_instagram_promotion_pricing/)
 })
 
-test('Instagram packages remain unavailable to customers until fulfilment is implemented', () => {
-  assert.match(page, /Sotuv hozircha yopiq/)
-  assert.match(page, /disabled=\{saving\|\|preview\.length!==3\}/)
+test('Instagram sales switch is available only behind server-side Meta and scheduler release gates', () => {
+  assert.match(page, /Sotuv standart holatda yopiq/)
+  assert.match(page, /checked=\{salesEnabled\}/)
+  for (const gate of ['META_ADS_LIVE_ENABLED','META_ADS_SCHEDULER_ENABLED','META_ADS_BILLING_VERIFIED']) assert.ok(route.includes(gate))
   assert.doesNotMatch(catalog, /instagram_listing_[137]d/)
 })
