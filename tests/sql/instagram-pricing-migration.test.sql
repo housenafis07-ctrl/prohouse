@@ -167,7 +167,7 @@ values ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-11111111
 insert into public.monetization_order_items(order_id,product_code,listing_id,quantity,unit_price_uzs)
 values ('44444444-4444-4444-8444-444444444444','instagram_listing_1d','22222222-2222-4222-8222-222222222222',1,91000);
 
-\\ir ../../supabase/migrations/20261211190000_allow_instagram_wallet_payments.sql
+\ir ../../supabase/migrations/20261211190000_allow_instagram_wallet_payments.sql
 
 do $$
 declare
