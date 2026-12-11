@@ -60,7 +60,7 @@ export default function InstagramPricingPage(){
     <header className="border-b bg-white"><div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4"><Link href="/admin/monetization-pricing" className="text-sm font-bold text-emerald-700">← Tariflar</Link><h1 className="text-lg font-black">Instagram reklama narxlari</h1></div></header>
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-7">
       <section className="rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">
-        <b>Sotuv hozircha yopiq.</b> Bu bo‘lim 1/3/7 kunlik narxlarni hisoblaydi. Meta kampaniyani yaratish, jadval bo‘yicha yoqish/o‘chirish va to‘lovdan keyingi bajarish jarayoni tugamaguncha paketlar mijozlarga faollashtirilmaydi.
+        <b>Sotuv standart holatda yopiq.</b> Paketlarni faqat Meta Page/Instagram/ad account tekshiruvi, hisob-kitob (billing) tasdig‘i va tashqi scheduler minutlik ishlashi serverda tasdiqlangandan keyin yoqish mumkin.
       </section>
       {error&&<div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
       {notice&&<div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</div>}
