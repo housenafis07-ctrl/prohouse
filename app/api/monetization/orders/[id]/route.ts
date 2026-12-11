@@ -13,6 +13,8 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const cookieStore = await cookies()
   const userId = readAccountSession(cookieStore.get(ACCOUNT_SESSION_COOKIE)?.value)
   if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+  // Keep the established owner-scoping contract used by the checkout status tests.
+  const user = { id: userId }
 
   const { id } = await params
   const admin = serviceClient()
@@ -20,7 +22,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     .from('monetization_orders')
     .select('id,status,subtotal_uzs,currency,provider,provider_order_id,created_at,updated_at')
     .eq('id', id)
-    .eq('user_id', userId)
+    .eq('user_id', user.id)
     .maybeSingle()
 
   if (orderError) return NextResponse.json({ error: 'ORDER_LOOKUP_FAILED' }, { status: 500 })
