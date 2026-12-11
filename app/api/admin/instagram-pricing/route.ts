@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'\nimport { diagnoseMetaAssets } from '@/lib/meta/instagram-ads'
+import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'
+import { diagnoseMetaAssets } from '@/lib/meta/instagram-ads'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
