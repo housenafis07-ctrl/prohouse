@@ -39,7 +39,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (orderError || listingError || pricingError) return NextResponse.json({ error: 'CAMPAIGN_APPROVAL_CHECK_FAILED' }, { status: 500 })
     if (order?.status !== 'paid') return NextResponse.json({ error: 'PAYMENT_NOT_CONFIRMED' }, { status: 409 })
     if (listing?.owner_id !== campaign.user_id || listing.status !== 'active') return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ELIGIBLE' }, { status: 409 })
-    if (!pricing?.sales_enabled || process.env.META_ADS_LIVE_ENABLED !== 'true') {
+    if (!pricing?.sales_enabled || process.env.META_ADS_LIVE_ENABLED !== 'true' || process.env.META_ADS_SCHEDULER_ENABLED !== 'true' || process.env.META_ADS_BILLING_VERIFIED !== 'true') {
       return NextResponse.json({ error: 'INSTAGRAM_ADS_RELEASE_GATE_CLOSED' }, { status: 409 })
     }
     const diagnostics = await diagnoseMetaAssets()
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (campaign.status !== 'approved_scheduled' && campaign.status !== 'preparing') {
     return NextResponse.json({ error: 'CAMPAIGN_NOT_APPROVED_FOR_PREPARATION' }, { status: 409 })
   }
-  if (process.env.META_ADS_LIVE_ENABLED !== 'true') {
+  if (process.env.META_ADS_LIVE_ENABLED !== 'true' || process.env.META_ADS_SCHEDULER_ENABLED !== 'true' || process.env.META_ADS_BILLING_VERIFIED !== 'true') {
     return NextResponse.json({ error: 'INSTAGRAM_ADS_RELEASE_GATE_CLOSED' }, { status: 409 })
   }
 
