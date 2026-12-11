@@ -101,8 +101,8 @@ begin
       or (c.status in ('activating','pausing') and c.lease_until < now())
     )
     order by coalesce(c.starts_at,c.ends_at), c.created_at
-    for update skip locked
     limit greatest(1,least(coalesce(p_limit,10),50))
+    for update skip locked
   ), claimed as (
     update public.instagram_ad_campaigns c
     set status=case candidates.due_action when 'activate' then 'activating' else 'pausing' end,
