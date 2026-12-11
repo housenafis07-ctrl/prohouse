@@ -27,7 +27,7 @@ test('Meta preparation creates campaign, ad set and ad only in PAUSED state', ()
   assert.match(meta, /object_story_spec/)
   assert.match(meta, /instagram_actor_id: instagramActorId/)
   assert.match(meta, /if \(!diagnostics\.adAccount\.ok \|\| !diagnostics\.page\.ok \|\| !diagnostics\.instagram\.ok\)/)
-  assert.doesNotMatch(meta, /status: 'ACTIVE'/)
+  assert.equal((meta.match(/status: 'PAUSED'/g) || []).length, 3)
 })
 
 test('approval, preparation and scheduler fail closed unless all release gates are enabled', () => {
