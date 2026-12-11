@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'
+import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'\nimport { diagnoseMetaAssets } from '@/lib/meta/instagram-ads'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -37,7 +37,7 @@ export async function PATCH(request: NextRequest) {
       p_fx_rate_uzs: fxRateUzs,
       p_markup_multiplier: markupMultiplier,
       p_rounding_step_uzs: Math.trunc(roundingStepUzs),
-      p_sales_enabled: false,
+      p_sales_enabled: salesEnabled,
       p_admin_user_id: admin.user.id,
     })
     if (updateError) throw updateError
