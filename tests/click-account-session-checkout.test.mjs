@@ -22,3 +22,13 @@ test('Click checkout requires callback credentials before opening the provider p
   assert.match(route, /const secretKey = process\.env\.CLICK_SECRET_KEY/)
   assert.match(route, /if \(!serviceId \|\| !merchantId \|\| !secretKey\)/)
 })
+
+
+const paymeRoute = readFileSync('app/api/monetization/payments/payme/route.ts', 'utf8')
+
+test('Payme checkout uses the same signed account session as order creation and Click', () => {
+  assert.match(paymeRoute, /readAccountSession\(cookieStore\.get\(ACCOUNT_SESSION_COOKIE\)/)
+  assert.match(paymeRoute, /create_monetization_payment_attempt_for_account/)
+  assert.match(paymeRoute, /p_user_id: userId/)
+  assert.doesNotMatch(paymeRoute, /supabase\.auth\.getUser\(\)/)
+})
