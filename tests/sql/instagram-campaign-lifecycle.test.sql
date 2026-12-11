@@ -48,7 +48,7 @@ begin
  if (select status from public.instagram_ad_campaigns where id=v_campaign_id)<>'activating' then
    raise exception 'Activation claim must atomically lease the campaign';
  end if;
- update public.instagram_ad_campaigns set status='active',worker_action=null,lease_until=null,ends_at=now()-interval '1 minute'
+ update public.instagram_ad_campaigns set status='active',worker_action=null,lease_until=null,starts_at=now()-interval '2 minutes',ends_at=now()-interval '1 minute'
  where id=v_campaign_id;
  select action into v_action from public.claim_due_instagram_campaign_actions(5) where id=v_campaign_id;
  if v_action<>'pause' then raise exception 'Expected pause job, got %',v_action; end if;
