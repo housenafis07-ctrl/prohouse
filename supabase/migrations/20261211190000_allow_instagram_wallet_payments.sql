@@ -18,7 +18,6 @@ declare
   v_item record;
   v_tx_id uuid;
   v_balance numeric(18,2);
-  v_has_supported_item boolean := false;
 begin
   if p_order_id is null or p_user_id is null then
     raise exception 'ORDER_NOT_FOUND' using errcode = '22023';
