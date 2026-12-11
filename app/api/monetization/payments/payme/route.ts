@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@/utils/supabase/server'
+import { cookies } from 'next/headers'
 import { serviceClient } from '@/utils/admin/auth'
+import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
 
 function getSiteUrl(request: NextRequest) {
   return (process.env.NEXT_PUBLIC_SITE_URL || process.env.APP_URL || new URL(request.url).origin).replace(/\/$/, '')
@@ -14,9 +15,9 @@ function buildPaymeCheckoutUrl(params: Record<string, string>) {
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+    const cookieStore = await cookies()
+    const userId = readAccountSession(cookieStore.get(ACCOUNT_SESSION_COOKIE)?.value)
+    if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
 
     const body = await request.json().catch(() => ({}))
     const orderId = typeof body.orderId === 'string' ? body.orderId.trim() : ''
@@ -29,7 +30,9 @@ export async function POST(request: NextRequest) {
     const merchantId = process.env.PAYME_MERCHANT_ID?.trim()
     if (!merchantId) return NextResponse.json({ error: 'PAYME_NOT_CONFIGURED' }, { status: 503 })
 
-    const { data: attemptRow, error: attemptError } = await supabase.rpc('create_monetization_payment_attempt', {
+    const admin = serviceClient()
+    const { data: attemptRow, error: attemptError } = await admin.rpc('create_monetization_payment_attempt_for_account', {
+      p_user_id: userId,
       p_order_id: orderId,
       p_provider: 'payme',
       p_idempotency_key: idempotencyKey,
@@ -40,15 +43,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: attemptError.message }, { status })
     }
 
-    const attemptId = attemptRow && typeof attemptRow === 'object' && 'id' in attemptRow ? String((attemptRow as { id: string }).id) : ''
+    const attemptId = typeof attemptRow === 'string'
+      ? attemptRow
+      : attemptRow && typeof attemptRow === 'object' && 'id' in attemptRow
+        ? String((attemptRow as { id: string }).id)
+        : ''
     if (!attemptId) return NextResponse.json({ error: 'PAYMENT_ATTEMPT_ID_MISSING' }, { status: 500 })
-
-    const admin = serviceClient()
     const { data: attempt, error: fetchError } = await admin
       .from('monetization_payment_attempts')
       .select('id,order_id,user_id,provider,status,amount_uzs,currency,checkout_url,provider_payment_id')
       .eq('id', attemptId)
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .maybeSingle()
 
     if (fetchError) {
