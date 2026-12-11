@@ -61,4 +61,4 @@ jobs:
       - name: Apply migration to disposable PostgreSQL and verify pricing, audit and privileges
         run: |
           psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-pricing-migration.test.sql
-          psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-campaign-lifecycle.test.sql
+          createdb instagram_lifecycle_test\n          PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-campaign-lifecycle.test.sql
