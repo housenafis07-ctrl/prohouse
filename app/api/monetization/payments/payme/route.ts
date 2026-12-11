@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     })
 
     if (attemptError) {
-      const status = /ORDER_NOT_FOUND|ORDER_NOT_PAYABLE|AUTH_REQUIRED|ORDER_NOT_FOUND|ORDER_NOT_PAYABLE|AUTH_REQUIRED|UNSUPPORTED_PAYMENT_PROVIDER|PAYMENT_PROVIDER_MISMATCH/.test(attemptError.message) ? 400 : 500
+      const status = /ORDER_NOT_FOUND|ORDER_NOT_PAYABLE|AUTH_REQUIRED|UNSUPPORTED_PAYMENT_PROVIDER|PAYMENT_PROVIDER_MISMATCH|INVALID_PAYMENT_IDEMPOTENCY_KEY|PAYMENT_IDEMPOTENCY_KEY_CONFLICT/.test(attemptError.message) ? 400 : 500
       return NextResponse.json({ error: attemptError.message }, { status })
     }
 
@@ -101,7 +101,7 @@ export async function POST(request: NextRequest) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', attempt.id)
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
 
       if (updateError) {
         console.error('[Payme checkout] Failed to persist checkout metadata', {
