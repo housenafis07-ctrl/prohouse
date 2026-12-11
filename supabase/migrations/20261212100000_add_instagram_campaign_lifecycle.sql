@@ -89,14 +89,14 @@ begin
   with candidates as (
     select c.id,
       case
-        when c.status='approved_scheduled' and c.starts_at <= now() then 'activate'
+        when c.status in ('approved_scheduled','scheduled') and c.starts_at <= now() then 'activate'
         when c.status='active' and c.ends_at <= now() then 'pause'
         when c.status='activating' and c.lease_until < now() and c.worker_action='activate' then 'activate'
         when c.status='pausing' and c.lease_until < now() and c.worker_action='pause' then 'pause'
       end as due_action
     from public.instagram_ad_campaigns c
     where (
-      (c.status='approved_scheduled' and c.starts_at <= now())
+      (c.status in ('approved_scheduled','scheduled') and c.starts_at <= now())
       or (c.status='active' and c.ends_at <= now())
       or (c.status in ('activating','pausing') and c.lease_until < now())
     )
