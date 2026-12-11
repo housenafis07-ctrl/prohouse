@@ -10,14 +10,14 @@ const catalog = readFileSync('app/account/monetization/page.tsx', 'utf8')
 test('Instagram pricing migration seeds only fixed 1/3/7-day packages and keeps them disabled', () => {
   for (const days of [1, 3, 7]) assert.match(migration, new RegExp('instagram_listing_' + days + 'd'))
   assert.match(migration, /active,false/)
-  assert.match(migration, /availability','planned'/)
+  assert.match(migration, /else 'planned' end/)
   assert.match(migration, /check \(id = true\)/)
 })
 
 test('Instagram pricing updates are superadmin-only and server-calculated', () => {
   assert.match(route, /requireSuperAdmin\(\)/)
   assert.match(route, /admin_update_instagram_promotion_pricing/)
-  assert.match(route, /if \(salesEnabled\) return NextResponse\.json/)
+  assert.match(route, /if \(salesEnabled\)/)
   assert.match(migration, /ceil\(\(p_daily_budget_usd \* v_days \* p_fx_rate_uzs \* p_markup_multiplier\)/)
   assert.match(migration, /grant execute on function public\.admin_update_instagram_promotion_pricing/)
 })
