@@ -160,6 +160,13 @@ with terminal/exception states `rejected`, `cancelled`, `failed`, and `refund_re
 - Admin controls prices, media budget, multiplier, FX rate, rounding, fees/taxes, enablement, and moderation.
 - Reuse existing Click/Payme/wallet integrations after testing idempotency, refunds, and product-type handling.
 
+#### Payment methods — implementation detail
+- **Click** and **Payme** use the existing monetization order/payment-attempt pipeline. Both checkout endpoints must authenticate the same signed RoyalHouse account-session cookie used when the order is created, then call the service-role-only `create_monetization_payment_attempt_for_account` RPC with the verified account ID.
+- **RoyalHouse balance** uses the user's main cash balance only; bonus balance is not silently mixed into this payment. The wallet debit is row-locked and idempotent, records one `wallet_transactions` entry, and accepts only Telegram channel-post orders or eligible owned/active Instagram 1/3/7-day listing orders.
+- Instagram wallet checkout validates listing ownership and active status again at debit time. Insufficient balance must leave both wallet and order unchanged.
+- A confirmed payment creates the standard monetization entitlement. It does **not** by itself launch an Instagram ad: Meta campaign preparation/activation remains a separate idempotent fulfilment stage, and packages remain disabled until that stage is verified.
+
+
 ### Phase 4 — Meta Marketing API
 - Validate token from server environment and confirm the intended ad account, Page, and Instagram actor.
 - Build a server-only API client, media upload, website-click creative, paused campaign/ad set/ad creation, safe error mapping, and idempotency.
