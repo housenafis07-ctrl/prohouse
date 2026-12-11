@@ -59,4 +59,4 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Apply migration to disposable PostgreSQL and verify pricing, audit and privileges
-        run: psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-pricing-migration.test.sql
+        run: |\n          psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-pricing-migration.test.sql\n          psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-campaign-lifecycle.test.sql
