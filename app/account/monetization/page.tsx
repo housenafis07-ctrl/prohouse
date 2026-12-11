@@ -45,7 +45,7 @@ export default function MonetizationPage(){
  const freeLimitTitle=accountType==='partner'?(lang==='ru'?'Бесплатный лимит партнёра':'Hamkorning bepul limiti'):(lang==='ru'?'Бесплатный лимит физлица':'Jismoniy shaxs bepul limiti')
  const checkoutHref=(code:string)=>{const params=new URLSearchParams({product:code});if(listingId)params.set('listingId',listingId);return `/account/monetization/checkout?${params.toString()}`}
  if(loading)return <main className="min-h-screen bg-slate-50 p-8 text-center">{t('loading')}</main>
- return <main className="min-h-screen bg-slate-50 px-4 py-8"><div className="mx-auto max-w-6xl"><Link href="/account" className="text-sm font-bold text-emerald-700">← {t('account')}</Link>
+ return <main className="min-h-screen bg-slate-50 text-slate-950"><div className="mx-auto flex max-w-6xl justify-end px-4 pt-4"><Link href="/account/monetization/orders" className="rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-bold text-emerald-700">{lang==='ru'?'Мои заказы':'Buyurtmalarim'} →</Link></div><main className="min-h-screen bg-slate-50 px-4 py-8"><div className="mx-auto max-w-6xl"><Link href="/account" className="text-sm font-bold text-emerald-700">← {t('account')}</Link>
 
  <header className="relative mt-4 overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-7 text-white shadow-xl sm:p-10">
   <div className="absolute -right-20 -top-24 h-64 w-64 rounded-full bg-emerald-400/20 blur-3xl" />
