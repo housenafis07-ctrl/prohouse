@@ -60,7 +60,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ ok: true, status: 'approved_scheduled', startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() })
   }
 
-  if (campaign.status !== 'approved_scheduled' && campaign.status !== 'preparing') {
+  if (campaign.status !== 'approved_scheduled') {
     return NextResponse.json({ error: 'CAMPAIGN_NOT_APPROVED_FOR_PREPARATION' }, { status: 409 })
   }
   if (process.env.META_ADS_LIVE_ENABLED !== 'true' || process.env.META_ADS_SCHEDULER_ENABLED !== 'true' || process.env.META_ADS_BILLING_VERIFIED !== 'true') {
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     .update({ status: 'preparing', attempt_count: Number((campaign as any).attempt_count || 0) + 1, updated_at: new Date().toISOString() })
     .eq('id', id).eq('status', 'approved_scheduled').select('id').maybeSingle()
   if (claimError) return NextResponse.json({ error: 'CAMPAIGN_PREPARATION_CLAIM_FAILED' }, { status: 500 })
-  if (!claimed && campaign.status !== 'preparing') return NextResponse.json({ error: 'CAMPAIGN_ALREADY_CLAIMED' }, { status: 409 })
+  if (!claimed) return NextResponse.json({ error: 'CAMPAIGN_ALREADY_CLAIMED' }, { status: 409 })
 
   try {
     const result = await preparePausedInstagramAd(db, campaign)
