@@ -196,3 +196,25 @@ with terminal/exception states `rejected`, `cancelled`, `failed`, and `refund_re
 - Cabinet shows Meta delivery metrics separately from attributed RoyalHouse listing visits.
 - Existing TOP/UP and listing statistics remain unchanged.
 - All actions/errors are auditable; no campaign spends before all gates pass.
+
+## 11. Implemented campaign lifecycle slice (Draft PR only)
+
+The additive lifecycle migration `20261212100000_add_instagram_campaign_lifecycle.sql` adds one Meta campaign row per paid Instagram order item and an append-only event log. The payment transition trigger inserts `paid_pending_review` exactly once; the unique order-item key protects repeated payment callbacks. Browser roles cannot execute the scheduler claim RPC.
+
+The super-admin campaign endpoint supports:
+- `approve`: rechecks paid order, listing ownership/status, sales configuration, Meta asset diagnostics and release gates. It schedules the start five minutes ahead and fixes the end at the selected duration.
+- `prepare`: creates the Meta campaign, ad set, creative and ad with `PAUSED` status only. IDs are persisted after each successful Meta object creation.
+- The scheduler endpoint `/api/cron/instagram-campaigns` atomically claims due jobs with a three-minute lease, activates only at the approved start, pauses at the end, retries transient errors, and records lifecycle events.
+
+Mandatory server-side release gates:
+- `META_ADS_LIVE_ENABLED=true`
+- `META_ADS_SCHEDULER_ENABLED=true`
+- `META_ADS_BILLING_VERIFIED=true`
+
+All three must remain unset/false until the Meta Page ID, System User token permissions, ad-account billing, and an external scheduler have been independently verified. The code does not add a Vercel cron schedule: the existing Vercel Hobby deployment has a daily cron constraint, which is not sufficiently precise for campaign start/end times. Configure an approved external scheduler to call the endpoint every minute or use a plan/provider that supports the required cadence before enabling sales. The endpoint also requires the existing `CRON_SECRET` Bearer header.
+
+The preparation path requires a trusted RoyalHouse Supabase listing image and the configured official Page, Instagram actor and ad account. It verifies the ad account is USD / Asia-Tashkent and never accepts customer-supplied Meta IDs, destination URLs or budgets. No live campaign is created by CI.
+
+### Verification boundary
+
+GitHub Actions covers the disposable PostgreSQL lifecycle migration, duplicate enqueue protection, service-role-only scheduler claims, and static regression tests for the fail-closed Meta lifecycle. A real Meta PAUSED preparation test, scheduler delivery test, live billing verification, and end-to-end Click/Payme callback test still require the authorized Preview/Meta environment. Production migration, merge and deployment remain separate release approvals.
