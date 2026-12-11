@@ -28,7 +28,7 @@ update public.monetization_orders set status='paid' where id='33333333-3333-4333
 do $$
 declare v_count integer; v_campaign_id uuid; v_action text;
 begin
- select count(*),min(id) into v_count,v_campaign_id from public.instagram_ad_campaigns;
+ select count(*) into v_count from public.instagram_ad_campaigns;\n select id into v_campaign_id from public.instagram_ad_campaigns limit 1;
  if v_count<>1 then raise exception 'Paid order must enqueue exactly one campaign; got %',v_count; end if;
  update public.monetization_orders set status='paid' where id='33333333-3333-4333-8333-333333333333';
  select count(*) into v_count from public.instagram_ad_campaigns;
