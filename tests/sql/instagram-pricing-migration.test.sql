@@ -106,3 +106,110 @@ begin
 end $$;
 
 select 'Instagram pricing migration test passed' as result;
+
+
+-- Minimal disposable fixture for the RoyalHouse wallet checkout extension.
+-- It models only the columns consumed by the additive wallet migration.
+create table public.monetization_orders (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id),
+  status text not null,
+  provider text not null,
+  subtotal_uzs numeric(18,2) not null,
+  currency text not null default 'UZS',
+  provider_order_id text,
+  updated_at timestamptz not null default now()
+);
+create table public.wallet_accounts (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id),
+  status text not null,
+  balance numeric(18,2) not null
+);
+create table public.listings (
+  id uuid primary key,
+  owner_id uuid not null references auth.users(id),
+  status text not null
+);
+create table public.monetization_order_items (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references public.monetization_orders(id),
+  product_code text not null,
+  listing_id uuid references public.listings(id),
+  quantity integer not null default 1,
+  unit_price_uzs numeric(18,2) not null,
+  created_at timestamptz not null default now()
+);
+create table public.wallet_transactions (
+  id uuid primary key default gen_random_uuid(),
+  wallet_id uuid not null references public.wallet_accounts(id),
+  user_id uuid not null references auth.users(id),
+  listing_id uuid references public.listings(id),
+  type text not null,
+  amount numeric(18,2) not null,
+  balance_after numeric(18,2) not null,
+  description text not null,
+  status text not null,
+  provider text not null
+);
+
+create or replace function public.activate_monetization_order(p_order_id uuid)
+returns jsonb language sql security definer set search_path=public
+as $$ select jsonb_build_object('order_id', p_order_id, 'activated', true) $$;
+
+insert into public.listings(id, owner_id, status)
+values ('22222222-2222-4222-8222-222222222222','11111111-1111-4111-8111-111111111111','active');
+insert into public.wallet_accounts(id,user_id,status,balance)
+values ('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','active',100000);
+
+insert into public.monetization_orders(id,user_id,status,provider,subtotal_uzs,currency)
+values ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111','awaiting_payment','unconfigured',91000,'UZS');
+insert into public.monetization_order_items(order_id,product_code,listing_id,quantity,unit_price_uzs)
+values ('44444444-4444-4444-8444-444444444444','instagram_listing_1d','22222222-2222-4222-8222-222222222222',1,91000);
+
+\\ir ../../supabase/migrations/20261211190000_allow_instagram_wallet_payments.sql
+
+do $$
+declare
+  v_result jsonb;
+  v_balance numeric;
+  v_count integer;
+begin
+  v_result := public.pay_monetization_order_from_wallet(
+    '44444444-4444-4444-8444-444444444444',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  if not (v_result->>'paid')::boolean or (v_result->>'already_paid')::boolean then
+    raise exception 'Instagram wallet payment did not complete once: %', v_result;
+  end if;
+
+  select balance into v_balance from public.wallet_accounts
+  where user_id='11111111-1111-4111-8111-111111111111' and status='active';
+  if v_balance <> 9000 then raise exception 'Unexpected wallet balance after Instagram debit: %', v_balance; end if;
+
+  select count(*) into v_count from public.wallet_transactions
+  where provider='wallet' and amount=91000;
+  if v_count <> 1 then raise exception 'Expected one wallet transaction, got %', v_count; end if;
+
+  v_result := public.pay_monetization_order_from_wallet(
+    '44444444-4444-4444-8444-444444444444',
+    '11111111-1111-4111-8111-111111111111'
+  );
+  if not (v_result->>'already_paid')::boolean then
+    raise exception 'Wallet retry was not idempotent: %', v_result;
+  end if;
+
+  select count(*) into v_count from public.wallet_transactions
+  where provider='wallet' and amount=91000;
+  if v_count <> 1 then raise exception 'Wallet retry created a duplicate debit'; end if;
+
+  if has_function_privilege('anon', 'public.pay_monetization_order_from_wallet(uuid,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.pay_monetization_order_from_wallet(uuid,uuid)', 'EXECUTE') then
+    raise exception 'Only service_role may execute wallet payment RPC';
+  end if;
+  if not has_function_privilege('service_role', 'public.pay_monetization_order_from_wallet(uuid,uuid)', 'EXECUTE') then
+    raise exception 'service_role must execute wallet payment RPC';
+  end if;
+end $$;
+
+select 'Instagram wallet payment migration test passed' as result;
