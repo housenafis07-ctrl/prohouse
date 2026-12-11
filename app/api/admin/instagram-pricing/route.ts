@@ -30,8 +30,18 @@ export async function PATCH(request: NextRequest) {
     if (![dailyBudgetUsd, fxRateUzs, markupMultiplier, roundingStepUzs].every(Number.isFinite) || typeof salesEnabled !== 'boolean') {
       return NextResponse.json({ error: 'SOZLAMALAR_NOTO‘G‘RI' }, { status: 400 })
     }
-    // Package activation remains locked until Meta campaign fulfilment is implemented and verified.
-    if (salesEnabled) return NextResponse.json({ error: 'Instagram kampaniya bajarilishi hali tayyor emas. Sotuvni faollashtirish bloklangan.' }, { status: 409 })
+    if (salesEnabled) {
+      const gatesReady = process.env.META_ADS_LIVE_ENABLED === 'true' &&
+        process.env.META_ADS_SCHEDULER_ENABLED === 'true' &&
+        process.env.META_ADS_BILLING_VERIFIED === 'true'
+      if (!gatesReady) {
+        return NextResponse.json({ error: 'Instagram sotuvini yoqish uchun Meta live, scheduler va billing tekshiruvlari serverda tasdiqlanishi kerak.' }, { status: 409 })
+      }
+      const diagnostics = await diagnoseMetaAssets()
+      if (!diagnostics.adAccount.ok || !diagnostics.page.ok || !diagnostics.instagram.ok) {
+        return NextResponse.json({ error: 'META_ASSET_PREFLIGHT_FAILED', diagnostics }, { status: 424 })
+      }
+    }
     const db = serviceClient()
     const { data, error: updateError } = await db.rpc('admin_update_instagram_promotion_pricing', {
       p_daily_budget_usd: dailyBudgetUsd,
