@@ -66,8 +66,11 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     }
   })
 
+  const campaignStatus = enrichedItems.find(item => item.delivery)?.delivery?.status || null
+
   return NextResponse.json({
     order,
     items: enrichedItems,
+    campaignStatus,
   }, { headers: { 'Cache-Control': 'no-store' } })
 }
