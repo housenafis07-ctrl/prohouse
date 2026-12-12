@@ -19,3 +19,11 @@ test('Meta diagnostics are read-only and require superadmin authorization', () =
   assert.match(route, /requireSuperAdmin\(\)/)
   assert.match(route, /Cache-Control/)
 })
+
+test('Meta preflight reports account restrictions and Page discovery without treating billing as verified', () => {
+  assert.match(client, /account_status,disable_reason/)
+  assert.match(client, /manualVerificationRequired: true/)
+  assert.match(client, /discoverMetaPages/)
+  assert.match(client, /me\\/accounts/)
+  assert.match(route, /pageDiscovery/)
+})
