@@ -38,7 +38,7 @@ export async function POST(request: Request) {
     const since = new Date(Date.now() - VIEW_DEDUPE_HOURS * 60 * 60 * 1000).toISOString()
     let duplicateQuery = admin
       .from('listing_events')
-      .select('id')
+      .select('id,metadata')
       .eq('listing_id', listingId)
       .eq('event_type', 'view')
       .gte('created_at', since)
@@ -50,7 +50,20 @@ export async function POST(request: Request) {
 
     const { data: duplicate, error: duplicateError } = await duplicateQuery.maybeSingle()
     if (duplicateError) return NextResponse.json({ error: duplicateError.message }, { status: 400 })
-    if (duplicate) return NextResponse.json({ ok: true, recorded: false })
+    if (duplicate) {
+      if (attribution) {
+        const { data: campaign } = await admin.from('instagram_ad_campaigns')
+          .select('id').eq('id', attribution.campaignId).eq('listing_id', listingId)
+          .in('status', ['active', 'completed']).maybeSingle()
+        if (campaign) {
+          const priorMetadata = duplicate.metadata && typeof duplicate.metadata === 'object' ? duplicate.metadata : {}
+          await admin.from('listing_events').update({
+            metadata: { ...priorMetadata, instagram_campaign_id: campaign.id, instagram_attributed: true },
+          }).eq('id', duplicate.id)
+        }
+      }
+      return NextResponse.json({ ok: true, recorded: false, attributed: Boolean(attribution) })
+    }
   }
 
   if (action === 'favorite' || action === 'unfavorite') {
@@ -67,12 +80,15 @@ export async function POST(request: Request) {
   }
 
   if (!eventTypes.has(action)) return NextResponse.json({ error: 'INVALID_ACTION' }, { status: 400 })
+  let metadata = body.metadata && typeof body.metadata === 'object' ? body.metadata : {}
+  if (action === 'view' && attribution) {
+    const { data: campaign } = await admin.from('instagram_ad_campaigns')
+      .select('id').eq('id', attribution.campaignId).eq('listing_id', listingId)
+      .in('status', ['active', 'completed']).maybeSingle()
+    if (campaign) metadata = { ...metadata, instagram_campaign_id: campaign.id, instagram_attributed: true }
+  }
   const { error } = await admin.from('listing_events').insert({
-    listing_id: listingId,
-    user_id: effectiveUserId,
-    session_id: sessionId,
-    event_type: action,
-    metadata: body.metadata && typeof body.metadata === 'object' ? body.metadata : {},
+    listing_id: listingId, user_id: effectiveUserId, session_id: sessionId, event_type: action, metadata,
   })
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ ok: true, recorded: true })
