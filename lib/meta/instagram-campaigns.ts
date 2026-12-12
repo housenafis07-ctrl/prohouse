@@ -148,7 +148,7 @@ export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
     await saveMetaId(db, campaign.id, 'meta_adset_id', metaAdsetId)
   }
 
-  const listingUrl = `https://royalhouse.uz/listings/${encodeURIComponent(listing.id)}`
+  const listingUrl = `https://royalhouse.uz/api/instagram/click/${encodeURIComponent(campaign.id)}`
   const description = [
     String(listing.title || 'RoyalHouse e’loni').slice(0, 180),
     listing.price ? `Narxi: ${new Intl.NumberFormat('uz-UZ').format(Number(listing.price))} ${listing.currency || 'UZS'}` : '',
