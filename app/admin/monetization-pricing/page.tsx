@@ -145,6 +145,7 @@ export default function MonetizationPricingPage() {
       <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex items-center gap-4">
           <Link href="/admin/payments" className="font-black text-emerald-700">← {t('Monetizatsiya', 'Монетизация')}</Link>
+          <Link href="/admin/instagram-pricing" className="rounded-lg border border-fuchsia-200 bg-fuchsia-50 px-3 py-2 text-xs font-bold text-fuchsia-800">Instagram narxlari →</Link>
           <div className="hidden h-7 w-px bg-slate-200 sm:block" />
           <div><p className="text-[10px] font-black uppercase tracking-widest text-emerald-600">ROYALHOUSE · SUPER ADMIN</p><h1 className="font-black">{t('Tariflar va narxlar', 'Тарифы и цены')}</h1></div>
         </div>

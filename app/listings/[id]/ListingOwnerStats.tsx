@@ -9,6 +9,8 @@ export interface ListingOwnerStatsData {
   shares: number
   phoneClicks: number
   chatStarts: number
+  paidAttributedViews?: number
+  paidAttributedUniqueViews?: number
 }
 
 export default function ListingOwnerStats({
@@ -96,6 +98,8 @@ export default function ListingOwnerStats({
         <Stat label="Ulashish" value={stats.shares} icon="↗" />
         <Stat label="Telefon" value={stats.phoneClicks} icon="☎" />
         <Stat label="Chat" value={stats.chatStarts} icon="💬" />
+        <Stat label="Instagram reklama" value={stats.paidAttributedViews || 0} icon="📣" />
+        <Stat label="Instagram noyob" value={stats.paidAttributedUniqueViews || 0} icon="🎯" />
       </div>
     </section>
   )

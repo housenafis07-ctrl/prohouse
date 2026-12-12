@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
     })
     if (error) {
       const message = error.message || 'WALLET_PAYMENT_FAILED'
-      const status = /ORDER_NOT_FOUND|ORDER_NOT_PAYABLE|WALLET_NOT_FOUND|INSUFFICIENT_BALANCE|ORDER_PRODUCT_NOT_SUPPORTED/.test(message) ? 400 : 500
+      const status = /ORDER_NOT_FOUND|ORDER_NOT_PAYABLE|WALLET_NOT_FOUND|INSUFFICIENT_BALANCE|ORDER_PRODUCT_NOT_SUPPORTED|ORDER_ITEMS_NOT_FOUND|INSTAGRAM_LISTING_NOT_ELIGIBLE/.test(message) ? 400 : 500
       return NextResponse.json({ error: message }, { status })
     }
     if (!data?.paid) return NextResponse.json({ error: 'WALLET_PAYMENT_NOT_COMPLETED' }, { status: 409 })

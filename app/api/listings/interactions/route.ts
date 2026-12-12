@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { cookies } from 'next/headers'
 import { serviceClient } from '@/utils/admin/auth'
 import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
+import { INSTAGRAM_ATTRIBUTION_COOKIE, verifyInstagramAttribution } from '@/lib/meta/instagram-attribution'
 
 const eventTypes = new Set(['view','favorite','unfavorite','phone_click','chat_start','share','mortgage_click','map_open'])
 const VIEW_DEDUPE_HOURS = 24
@@ -22,6 +23,8 @@ export async function POST(request: Request) {
   const listingId = body.listingId
   const action = typeof body.action === 'string' ? body.action : ''
   const sessionId = typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim().slice(0, 128) : null
+  const attributionValue = cookieStore.get(INSTAGRAM_ATTRIBUTION_COOKIE)?.value
+  const attribution = action === 'view' ? verifyInstagramAttribution(attributionValue) : null
 
   const { data: listing } = await admin.from('listings').select('id,status,owner_id').eq('id', listingId).maybeSingle()
   if (!listing || (listing.status !== 'active' && listing.owner_id !== effectiveUserId)) {
@@ -35,7 +38,7 @@ export async function POST(request: Request) {
     const since = new Date(Date.now() - VIEW_DEDUPE_HOURS * 60 * 60 * 1000).toISOString()
     let duplicateQuery = admin
       .from('listing_events')
-      .select('id')
+      .select('id,metadata')
       .eq('listing_id', listingId)
       .eq('event_type', 'view')
       .gte('created_at', since)
@@ -47,7 +50,20 @@ export async function POST(request: Request) {
 
     const { data: duplicate, error: duplicateError } = await duplicateQuery.maybeSingle()
     if (duplicateError) return NextResponse.json({ error: duplicateError.message }, { status: 400 })
-    if (duplicate) return NextResponse.json({ ok: true, recorded: false })
+    if (duplicate) {
+      if (attribution) {
+        const { data: campaign } = await admin.from('instagram_ad_campaigns')
+          .select('id').eq('id', attribution.campaignId).eq('listing_id', listingId)
+          .in('status', ['active', 'completed']).maybeSingle()
+        if (campaign) {
+          const priorMetadata = duplicate.metadata && typeof duplicate.metadata === 'object' ? duplicate.metadata : {}
+          await admin.from('listing_events').update({
+            metadata: { ...priorMetadata, instagram_campaign_id: campaign.id, instagram_attributed: true },
+          }).eq('id', duplicate.id)
+        }
+      }
+      return NextResponse.json({ ok: true, recorded: false, attributed: Boolean(attribution) })
+    }
   }
 
   if (action === 'favorite' || action === 'unfavorite') {
@@ -64,12 +80,15 @@ export async function POST(request: Request) {
   }
 
   if (!eventTypes.has(action)) return NextResponse.json({ error: 'INVALID_ACTION' }, { status: 400 })
+  let metadata = body.metadata && typeof body.metadata === 'object' ? body.metadata : {}
+  if (action === 'view' && attribution) {
+    const { data: campaign } = await admin.from('instagram_ad_campaigns')
+      .select('id').eq('id', attribution.campaignId).eq('listing_id', listingId)
+      .in('status', ['active', 'completed']).maybeSingle()
+    if (campaign) metadata = { ...metadata, instagram_campaign_id: campaign.id, instagram_attributed: true }
+  }
   const { error } = await admin.from('listing_events').insert({
-    listing_id: listingId,
-    user_id: effectiveUserId,
-    session_id: sessionId,
-    event_type: action,
-    metadata: body.metadata && typeof body.metadata === 'object' ? body.metadata : {},
+    listing_id: listingId, user_id: effectiveUserId, session_id: sessionId, event_type: action, metadata,
   })
   if (error) return NextResponse.json({ error: error.message }, { status: 400 })
   return NextResponse.json({ ok: true, recorded: true })
@@ -94,7 +113,7 @@ export async function GET(request: Request) {
 
     const { data: events, error } = await admin
       .from('listing_events')
-      .select('event_type,user_id,session_id,created_at')
+      .select('event_type,user_id,session_id,created_at,metadata')
       .eq('listing_id', listingId)
       .in('event_type', ['view', 'share', 'phone_click', 'chat_start'])
       .order('created_at', { ascending: true })
@@ -107,6 +126,8 @@ export async function GET(request: Request) {
     let phoneClicks = 0
     let chatStarts = 0
     let todayViews = 0
+    let paidAttributedViews = 0
+    const paidAttributedUnique = new Set<string>()
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
     const part = (type: string) => Number(parts.find(item => item.type === type)?.value)
     const todayStart = new Date(Date.UTC(part('year'), part('month') - 1, part('day')) - 5 * 60 * 60 * 1000)
@@ -116,13 +137,18 @@ export async function GET(request: Request) {
         uniqueKeys.add(event.session_id || (event.user_id ? `user:${event.user_id}` : `event:${event.created_at}`))
         views += 1
         if (new Date(event.created_at) >= todayStart) todayViews += 1
+        const eventMetadata = event.metadata && typeof event.metadata === 'object' ? event.metadata as Record<string, unknown> : {}
+        if (eventMetadata.instagram_attributed === true && typeof eventMetadata.instagram_campaign_id === 'string') {
+          paidAttributedViews += 1
+          paidAttributedUnique.add(event.session_id || (event.user_id ? 'user:' + event.user_id : 'event:' + event.created_at))
+        }
       } else if (event.event_type === 'share') shares += 1
       else if (event.event_type === 'phone_click') phoneClicks += 1
       else if (event.event_type === 'chat_start') chatStarts += 1
     }
 
     return NextResponse.json(
-      { views, uniqueViews: uniqueKeys.size, todayViews, shares, phoneClicks, chatStarts },
+      { views, uniqueViews: uniqueKeys.size, todayViews, shares, phoneClicks, chatStarts, paidAttributedViews, paidAttributedUniqueViews: paidAttributedUnique.size },
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
     )
   }
