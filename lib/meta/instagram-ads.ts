@@ -104,6 +104,7 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
       adAccount: adAccountId ? failure : missing('META_AD_ACCOUNT_ID'),
       page: pageId ? failure : missing('META_PAGE_ID'),
       instagram: instagramUserId ? failure : missing('META_INSTAGRAM_USER_ID'),
+      billing: { accountStatus: null, disableReason: null, manualVerificationRequired: true as const },
       checkedAt: new Date().toISOString(),
     }
   }
@@ -135,4 +136,23 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
     : { ok: true, id: String(instagramRaw.id || ''), username: String(instagramRaw.username || '') }
 
   return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, billing: { accountStatus: adAccount.account_status ?? null, disableReason: adAccount.disable_reason ?? null, manualVerificationRequired: true as const }, checkedAt: new Date().toISOString() }
+}
+
+export type MetaPageCandidate = { id: string; name: string; instagramId?: string; instagramUsername?: string }
+
+export async function discoverMetaPages(): Promise<{ ok: boolean; pages: MetaPageCandidate[]; error?: string }> {
+  const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
+  if (!token) return { ok: false, pages: [], error: 'META_CONFIGURATION_INCOMPLETE' }
+  const result = await getGraphObject('me/accounts', token, 'id,name,instagram_business_account{id,username}')
+  if (isError(result)) return { ok: false, pages: [], error: result.message || result.error_type || 'META_PAGE_DISCOVERY_FAILED' }
+  const data = Array.isArray(result.data) ? result.data as Array<Record<string, any>> : []
+  return {
+    ok: true,
+    pages: data.filter(page => typeof page.id === 'string').map(page => ({
+      id: String(page.id),
+      name: String(page.name || ''),
+      ...(page.instagram_business_account?.id ? { instagramId: String(page.instagram_business_account.id) } : {}),
+      ...(page.instagram_business_account?.username ? { instagramUsername: String(page.instagram_business_account.username) } : {}),
+    })),
+  }
 }
