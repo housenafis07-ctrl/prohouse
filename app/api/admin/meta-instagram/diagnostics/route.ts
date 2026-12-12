@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin } from '@/utils/admin/auth'
-import { diagnoseMetaAssets } from '@/lib/meta/instagram-ads'
+import { diagnoseMetaAssets, discoverMetaPages } from '@/lib/meta/instagram-ads'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -12,10 +12,10 @@ export async function GET() {
   }
 
   try {
-    const diagnostics = await diagnoseMetaAssets()
+    const [diagnostics, pageDiscovery] = await Promise.all([diagnoseMetaAssets(), discoverMetaPages()])
     const allOk = diagnostics.adAccount.ok && diagnostics.page.ok && diagnostics.instagram.ok
     return NextResponse.json(
-      { ok: allOk, diagnostics },
+      { ok: allOk, diagnostics, pageDiscovery },
       { status: allOk ? 200 : 424, headers: { 'Cache-Control': 'no-store' } },
     )
   } catch (error) {
