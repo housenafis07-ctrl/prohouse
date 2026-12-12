@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server'
 import { cookies } from 'next/headers'
 import { serviceClient } from '@/utils/admin/auth'
 import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
+import { INSTAGRAM_ATTRIBUTION_COOKIE, verifyInstagramAttribution } from '@/lib/meta/instagram-attribution'
 
 const eventTypes = new Set(['view','favorite','unfavorite','phone_click','chat_start','share','mortgage_click','map_open'])
 const VIEW_DEDUPE_HOURS = 24
@@ -22,6 +23,8 @@ export async function POST(request: Request) {
   const listingId = body.listingId
   const action = typeof body.action === 'string' ? body.action : ''
   const sessionId = typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim().slice(0, 128) : null
+  const attributionValue = cookieStore.get(INSTAGRAM_ATTRIBUTION_COOKIE)?.value
+  const attribution = action === 'view' ? verifyInstagramAttribution(attributionValue) : null
 
   const { data: listing } = await admin.from('listings').select('id,status,owner_id').eq('id', listingId).maybeSingle()
   if (!listing || (listing.status !== 'active' && listing.owner_id !== effectiveUserId)) {
