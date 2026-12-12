@@ -9,6 +9,8 @@ export type MetaAssetCheck = {
   username?: string
   currency?: string
   timezone_name?: string
+  account_status?: number
+  disable_reason?: number
   error_code?: number
   error_subcode?: number
   error_type?: string
@@ -26,6 +28,7 @@ export type MetaDiagnostics = {
   adAccount: MetaAssetCheck
   page: MetaAssetCheck
   instagram: MetaAssetCheck
+  billing: { accountStatus: number | null; disableReason: number | null; manualVerificationRequired: true }
   checkedAt: string
 }
 
@@ -106,7 +109,7 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
   }
 
   const [accountRaw, pageRaw, instagramRaw] = await Promise.all([
-    adAccountId ? getGraphObject(`act_${adAccountId}`, token, 'id,name,account_status,currency,timezone_name') : Promise.resolve(missing('META_AD_ACCOUNT_ID')),
+    adAccountId ? getGraphObject(`act_${adAccountId}`, token, 'id,name,account_status,disable_reason,currency,timezone_name') : Promise.resolve(missing('META_AD_ACCOUNT_ID')),
     pageId ? getGraphObject(pageId, token, 'id,name') : Promise.resolve(missing('META_PAGE_ID')),
     instagramUserId ? getGraphObject(instagramUserId, token, 'id,username') : Promise.resolve(missing('META_INSTAGRAM_USER_ID')),
   ])
@@ -114,11 +117,13 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
   const adAccount: MetaAssetCheck = isError(accountRaw)
     ? accountRaw
     : {
-        ok: true,
+        ok: Number(accountRaw.account_status) === 1 && Number(accountRaw.disable_reason || 0) === 0,
         id: String(accountRaw.id || ''),
         name: String(accountRaw.name || ''),
         currency: String(accountRaw.currency || ''),
         timezone_name: String(accountRaw.timezone_name || ''),
+        account_status: Number(accountRaw.account_status),
+        disable_reason: Number(accountRaw.disable_reason || 0),
       }
 
   const page: MetaAssetCheck = isError(pageRaw)
@@ -129,5 +134,5 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
     ? instagramRaw
     : { ok: true, id: String(instagramRaw.id || ''), username: String(instagramRaw.username || '') }
 
-  return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, checkedAt: new Date().toISOString() }
+  return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, billing: { accountStatus: adAccount.account_status ?? null, disableReason: adAccount.disable_reason ?? null, manualVerificationRequired: true as const }, checkedAt: new Date().toISOString() }
 }
