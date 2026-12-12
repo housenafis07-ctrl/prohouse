@@ -218,3 +218,26 @@ The preparation path requires a trusted RoyalHouse Supabase listing image and th
 ### Verification boundary
 
 GitHub Actions covers the disposable PostgreSQL lifecycle migration, duplicate enqueue protection, service-role-only scheduler claims, and static regression tests for the fail-closed Meta lifecycle. A real Meta PAUSED preparation test, scheduler delivery test, live billing verification, and end-to-end Click/Payme callback test still require the authorized Preview/Meta environment. Production migration, merge and deployment remain separate release approvals.
+
+
+## 12. Follow-up implementation — Insights, attributed visits and callback regression
+
+The Draft branch now also contains:
+
+- 20261212130000_add_instagram_ad_insights.sql: service-role-only daily Meta metrics snapshots with a unique campaign/date key.
+- lib/meta/instagram-insights.ts and /api/cron/instagram-insights: bounded 1–90 day Insights retrieval, daily granularity, pagination and idempotent upsert. The job is protected by CRON_SECRET and remains fail-closed until META_ADS_LIVE_ENABLED=true.
+- /api/account/instagram-promotions/insights: returns campaign metrics only for the signed account-session owner.
+- Ads now use /api/instagram/click/{campaignId} as the destination. The redirect accepts only active campaigns and active listings, sets a signed, expiring, HttpOnly attribution cookie, and redirects to the listing.
+- Listing view events verify the signed attribution cookie and attach campaign attribution to the existing listing_events record. Existing owner statistics now distinguish total Instagram-attributed visits and unique attributed visits from ordinary listing views. Visitor identities are not returned.
+- Meta diagnostics now include the ad-account status/restriction reason and an authorized read-only me/accounts Page discovery result. The response does not expose access tokens. Billing still requires a manual Ads Manager payment-method / failed-payment review; an active account status alone is not proof that billing is clear.
+- Added static regression coverage for Click Prepare/Complete signature, amount, idempotency and Payme Basic auth, amount, duplicate transaction and Perform/Cancel flows. These tests inspect code contracts and do not replace provider sandbox transactions.
+
+### Remaining external verification (must not be marked complete by CI)
+
+1. Page and permissions: Run the super-admin Meta diagnostics endpoint in the authorized Preview environment. Confirm the official RoyalHouse Page candidate, Instagram actor, ad account, ads_management/ads_read access and any required Meta app access review. The Page ID remains unknown until the API returns an authorized candidate and the owner confirms it.
+2. Billing: Open Ads Manager and resolve the previous failed-payment warning. Confirm a valid payment method, no account spending restriction, and no outstanding balance. Only then may the operator independently set META_ADS_BILLING_VERIFIED=true.
+3. Minute scheduler: Configure an external scheduler to POST /api/cron/instagram-campaigns every minute with Authorization: Bearer CRON_SECRET. Do not put the secret in a public repository, URL, browser, or screenshot. Also schedule /api/cron/instagram-insights periodically (for example hourly). Verify the scheduler's delivery history and exact Asia/Tashkent start/end behavior before setting META_ADS_SCHEDULER_ENABLED=true.
+4. Insights and visits: The code path and owner-scoped API are implemented. A real Preview test still needs a Meta ad with delivery, a successful Insights sync, a test click through the campaign redirect, and confirmation that seller statistics increment only for the correct listing owner. Set INSTAGRAM_ATTRIBUTION_SECRET to a high-entropy server-only secret before testing.
+5. Click/Payme callbacks: Static regression tests are added. Real tests still require Click test merchant credentials and Payme sandbox merchant credentials. Exercise signed successful, rejected, duplicate/replayed and amount-mismatch callbacks; confirm one paid order and one campaign queue entry. Never use Production credentials or real customer money for this test.
+
+No Production migration, merge, deployment, release-gate change, Meta live activation, or ad spend is performed by this work.
