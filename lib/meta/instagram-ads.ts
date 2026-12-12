@@ -156,3 +156,18 @@ export async function discoverMetaPages(): Promise<{ ok: boolean; pages: MetaPag
     })),
   }
 }
+
+export async function discoverMetaPermissions(): Promise<{ ok: boolean; permissions: Array<{ permission: string; status: string }>; error?: string }> {
+  const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
+  if (!token) return { ok: false, permissions: [], error: 'META_CONFIGURATION_INCOMPLETE' }
+  const result = await getGraphObject('me/permissions', token, 'permission,status')
+  if (isError(result)) return { ok: false, permissions: [], error: result.message || result.error_type || 'META_PERMISSION_DISCOVERY_FAILED' }
+  const data = Array.isArray(result.data) ? result.data as Array<Record<string, unknown>> : []
+  return {
+    ok: true,
+    permissions: data.filter(row => typeof row.permission === 'string').map(row => ({
+      permission: String(row.permission),
+      status: String(row.status || 'unknown'),
+    })),
+  }
+}
