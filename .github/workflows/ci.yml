@@ -63,3 +63,4 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-pricing-migration.test.sql
           createdb instagram_lifecycle_test
           PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-campaign-lifecycle.test.sql
+          PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-insights-migration.test.sql
