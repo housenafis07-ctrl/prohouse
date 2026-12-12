@@ -113,7 +113,7 @@ export async function GET(request: Request) {
 
     const { data: events, error } = await admin
       .from('listing_events')
-      .select('event_type,user_id,session_id,created_at')
+      .select('event_type,user_id,session_id,created_at,metadata')
       .eq('listing_id', listingId)
       .in('event_type', ['view', 'share', 'phone_click', 'chat_start'])
       .order('created_at', { ascending: true })
@@ -126,6 +126,8 @@ export async function GET(request: Request) {
     let phoneClicks = 0
     let chatStarts = 0
     let todayViews = 0
+    let paidAttributedViews = 0
+    const paidAttributedUnique = new Set<string>()
     const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date())
     const part = (type: string) => Number(parts.find(item => item.type === type)?.value)
     const todayStart = new Date(Date.UTC(part('year'), part('month') - 1, part('day')) - 5 * 60 * 60 * 1000)
@@ -135,13 +137,18 @@ export async function GET(request: Request) {
         uniqueKeys.add(event.session_id || (event.user_id ? `user:${event.user_id}` : `event:${event.created_at}`))
         views += 1
         if (new Date(event.created_at) >= todayStart) todayViews += 1
+        const eventMetadata = event.metadata && typeof event.metadata === 'object' ? event.metadata as Record<string, unknown> : {}
+        if (eventMetadata.instagram_attributed === true && typeof eventMetadata.instagram_campaign_id === 'string') {
+          paidAttributedViews += 1
+          paidAttributedUnique.add(event.session_id || (event.user_id ? 'user:' + event.user_id : 'event:' + event.created_at))
+        }
       } else if (event.event_type === 'share') shares += 1
       else if (event.event_type === 'phone_click') phoneClicks += 1
       else if (event.event_type === 'chat_start') chatStarts += 1
     }
 
     return NextResponse.json(
-      { views, uniqueViews: uniqueKeys.size, todayViews, shares, phoneClicks, chatStarts },
+      { views, uniqueViews: uniqueKeys.size, todayViews, shares, phoneClicks, chatStarts, paidAttributedViews, paidAttributedUniqueViews: paidAttributedUnique.size },
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
     )
   }
