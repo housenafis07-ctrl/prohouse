@@ -30,6 +30,6 @@ test('Admin page presents Page discovery and permission diagnostics without crea
   assert.match(page, /\/api\/admin\/instagram-ads\/diagnostics/)
   assert.match(page, /Page discovery natijasi/)
   assert.match(page, /Page ID nusxalash/)
-  assert.match(page, /ads_management/)
+  assert.match(page, /diagnostics\.permissions\.required\.map/)
   assert.match(page, /reklama yaratmaydi va xarajat qilmaydi/)
 })
