@@ -22,6 +22,7 @@ export default function ListingOwnerStats({
   initialStats?: ListingOwnerStatsData | null
 }) {
   const [stats, setStats] = useState<ListingOwnerStatsData | null>(initialStats ?? null)
+  const [instagram, setInstagram] = useState<InstagramInsightsSummary | null>(null)
   const [shareState, setShareState] = useState<'idle' | 'copied'>('idle')
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export default function ListingOwnerStats({
           const value = Number(row[key] ?? 0)
           return Number.isFinite(value) && value >= 0 ? value : 0
         }
-        setStats(current => current ? { ...current, instagram: {
+        setInstagram({
           campaigns: campaigns.length,
           impressions: rows.reduce((sum, row) => sum + number(row, 'impressions'), 0),
           reachDailySum: rows.reduce((sum, row) => sum + number(row, 'reach'), 0),
@@ -57,7 +58,7 @@ export default function ListingOwnerStats({
             const value = typeof row.synced_at === 'string' ? row.synced_at : null
             return value && (!latest || value > latest) ? value : latest
           }, null),
-        } } : current)
+        })
       })
       .catch(() => {
         // Meta reporting is optional; base listing statistics remain available.
@@ -128,15 +129,15 @@ export default function ListingOwnerStats({
         <Stat label="Instagram reklama" value={stats.paidAttributedViews || 0} icon="📣" />
         <Stat label="Instagram noyob" value={stats.paidAttributedUniqueViews || 0} icon="🎯" />
       </div>
-      {(stats.instagram?.campaigns || 0) > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black text-slate-900">Instagram Ads</h3><span className="text-[11px] text-slate-400">Meta Ads Insights · {stats.instagram?.campaigns} kampaniya</span></div>
+      {(instagram?.campaigns || 0) > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black text-slate-900">Instagram Ads</h3><span className="text-[11px] text-slate-400">Meta Ads Insights · {instagram?.campaigns} kampaniya</span></div>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat label="Reklama ko‘rsatishlari" value={stats.instagram?.impressions || 0} icon="▤" />
-          <Stat label="Kunlik qamrovlar yig‘indisi" value={stats.instagram?.reachDailySum || 0} icon="◎" />
-          <Stat label="Reklama bosishlari" value={stats.instagram?.clicks || 0} icon="↗" />
-          <Stat label="Meta xarajati (USD)" value={stats.instagram?.spend || 0} icon="$" />
+          <Stat label="Reklama ko‘rsatishlari" value={instagram?.impressions || 0} icon="▤" />
+          <Stat label="Kunlik qamrovlar yig‘indisi" value={instagram?.reachDailySum || 0} icon="◎" />
+          <Stat label="Reklama bosishlari" value={instagram?.clicks || 0} icon="↗" />
+          <Stat label="Meta xarajati (USD)" value={instagram?.spend || 0} icon="$" />
         </div>
-        {stats.instagram?.lastSyncedAt && <p className="mt-2 text-right text-[10px] text-slate-400">Oxirgi sinxronlash: {new Date(stats.instagram.lastSyncedAt).toLocaleString('uz-UZ')}</p>}
+        {instagram?.lastSyncedAt && <p className="mt-2 text-right text-[10px] text-slate-400">Oxirgi sinxronlash: {new Date(instagram.lastSyncedAt).toLocaleString('uz-UZ')}</p>}
       </div>}
     </section>
   )
