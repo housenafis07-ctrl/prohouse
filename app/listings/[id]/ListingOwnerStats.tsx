@@ -11,6 +11,7 @@ export interface ListingOwnerStatsData {
   chatStarts: number
   paidAttributedViews?: number
   paidAttributedUniqueViews?: number
+  instagram?: { campaigns: number; impressions: number; reach: number; clicks: number; spend: number; lastSyncedAt: string | null }
 }
 
 export default function ListingOwnerStats({
@@ -101,6 +102,16 @@ export default function ListingOwnerStats({
         <Stat label="Instagram reklama" value={stats.paidAttributedViews || 0} icon="📣" />
         <Stat label="Instagram noyob" value={stats.paidAttributedUniqueViews || 0} icon="🎯" />
       </div>
+      {(stats.instagram?.campaigns || 0) > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black text-slate-900">Instagram Ads</h3><span className="text-[11px] text-slate-400">Meta Insights · {stats.instagram?.campaigns} kampaniya</span></div>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Reklama ko‘rsatishlari" value={stats.instagram?.impressions || 0} icon="▤" />
+          <Stat label="Reklama qamrovi" value={stats.instagram?.reach || 0} icon="◎" />
+          <Stat label="Reklama bosishlari" value={stats.instagram?.clicks || 0} icon="↗" />
+          <Stat label="Meta xarajati (USD)" value={stats.instagram?.spend || 0} icon="$" />
+        </div>
+        {stats.instagram?.lastSyncedAt && <p className="mt-2 text-right text-[10px] text-slate-400">Oxirgi sinxronlash: {new Date(stats.instagram.lastSyncedAt).toLocaleString('uz-UZ')}</p>}
+      </div>}
     </section>
   )
 }
