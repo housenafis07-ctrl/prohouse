@@ -6,17 +6,18 @@ import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
-export async function GET() {
+export async function GET(request: Request) {
   const cookieStore = await cookies()
   const userId = readAccountSession(cookieStore.get(ACCOUNT_SESSION_COOKIE)?.value)
   if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
 
+  const listingId = new URL(request.url).searchParams.get('listingId')
   const db = serviceClient()
-  const { data: campaigns, error } = await db.from('instagram_ad_campaigns')
+  let campaignQuery = db.from('instagram_ad_campaigns')
     .select('id,listing_id,status,starts_at,ends_at,created_at')
     .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(100)
+  if (listingId) campaignQuery = campaignQuery.eq('listing_id', listingId)
+  const { data: campaigns, error } = await campaignQuery.order('created_at', { ascending: false }).limit(100)
   if (error) return NextResponse.json({ error: 'INSTAGRAM_CAMPAIGNS_LOOKUP_FAILED' }, { status: 500 })
   const ids = (campaigns || []).map(campaign => campaign.id)
   if (!ids.length) return NextResponse.json({ campaigns: [] }, { headers: { 'Cache-Control': 'private, no-store' } })
