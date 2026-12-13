@@ -140,23 +140,45 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
   return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, billing: { accountStatus: adAccount.account_status ?? null, disableReason: adAccount.disable_reason ?? null, manualVerificationRequired: !operatorVerified, operatorVerified }, checkedAt: new Date().toISOString() }
 }
 
-export type MetaPageCandidate = { id: string; name: string; instagramId?: string; instagramUsername?: string }
+export type MetaPageCandidate = { id: string; name: string; instagramId?: string; instagramUsername?: string; source: 'me_accounts' | 'business_owned_pages' | 'business_client_pages' }
+
+function mapPageCandidates(data: unknown, source: MetaPageCandidate['source']): MetaPageCandidate[] {
+  const rows = Array.isArray(data) ? data as Array<Record<string, any>> : []
+  return rows.filter(page => typeof page.id === 'string').map(page => ({
+    id: String(page.id),
+    name: String(page.name || ''),
+    source,
+    ...(page.instagram_business_account?.id ? { instagramId: String(page.instagram_business_account.id) } : {}),
+    ...(page.instagram_business_account?.username ? { instagramUsername: String(page.instagram_business_account.username) } : {}),
+  }))
+}
 
 export async function discoverMetaPages(): Promise<{ ok: boolean; pages: MetaPageCandidate[]; error?: string }> {
   const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
   if (!token) return { ok: false, pages: [], error: 'META_CONFIGURATION_INCOMPLETE' }
-  const result = await getGraphObject('me/accounts', token, 'id,name,instagram_business_account{id,username}')
-  if (isError(result)) return { ok: false, pages: [], error: result.message || result.error_type || 'META_PAGE_DISCOVERY_FAILED' }
-  const data = Array.isArray(result.data) ? result.data as Array<Record<string, any>> : []
-  return {
-    ok: true,
-    pages: data.filter(page => typeof page.id === 'string').map(page => ({
-      id: String(page.id),
-      name: String(page.name || ''),
-      ...(page.instagram_business_account?.id ? { instagramId: String(page.instagram_business_account.id) } : {}),
-      ...(page.instagram_business_account?.username ? { instagramUsername: String(page.instagram_business_account.username) } : {}),
-    })),
+
+  const direct = await getGraphObject('me/accounts', token, 'id,name,instagram_business_account{id,username}')
+  if (isError(direct)) return { ok: false, pages: [], error: direct.message || direct.error_type || 'META_PAGE_DISCOVERY_FAILED' }
+  const directPages = mapPageCandidates(direct.data, 'me_accounts')
+  if (directPages.length) return { ok: true, pages: directPages }
+
+  const businessId = cleanId(process.env.META_BUSINESS_ID)
+  if (!businessId) return { ok: true, pages: [], error: 'META_BUSINESS_ID_REQUIRED_FOR_ASSIGNED_PAGE_DISCOVERY' }
+
+  const owned = await getGraphObject(`${businessId}/owned_pages`, token, 'id,name,instagram_business_account{id,username}')
+  if (!isError(owned)) {
+    const ownedPages = mapPageCandidates(owned.data, 'business_owned_pages')
+    if (ownedPages.length) return { ok: true, pages: ownedPages }
   }
+
+  const client = await getGraphObject(`${businessId}/client_pages`, token, 'id,name,instagram_business_account{id,username}')
+  if (!isError(client)) {
+    const clientPages = mapPageCandidates(client.data, 'business_client_pages')
+    if (clientPages.length) return { ok: true, pages: clientPages }
+  }
+
+  const errors = [isError(owned) ? owned.message : '', isError(client) ? client.message : ''].filter(Boolean)
+  return { ok: true, pages: [], ...(errors.length ? { error: errors.join(' | ').slice(0, 500) } : { error: 'META_BUSINESS_PAGE_EDGES_RETURNED_EMPTY' }) }
 }
 
 export async function discoverMetaPermissions(): Promise<{ ok: boolean; permissions: Array<{ permission: string; status: string }>; error?: string }> {
