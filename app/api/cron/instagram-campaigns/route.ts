@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serviceClient } from '@/utils/admin/auth'
-import { setMetaAdStatus, syncMetaAdInsights } from '@/lib/meta/instagram-campaigns'
+import { setMetaAdStatus } from '@/lib/meta/instagram-campaigns'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -61,34 +61,7 @@ async function dispatch(request: Request) {
     }
   }
 
-  // Refresh active/completed campaign insights at most every six hours.
-  // This runs on the existing external scheduler; no additional Vercel cron is created.
-  const insightsCutoff = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString()
-  const { data: insightsDue, error: insightsLookupError } = await db.from('instagram_ad_campaigns')
-    .select('id,meta_ad_id')
-    .in('status', ['active', 'completed'])
-    .not('meta_ad_id', 'is', null)
-    .or(`insights_synced_at.is.null,insights_synced_at.lt.${insightsCutoff}`)
-    .order('insights_synced_at', { ascending: true, nullsFirst: true })
-    .limit(10)
-  const insightResults: Array<{ id: string; status: string }> = []
-  if (insightsLookupError) {
-    console.error('[instagram campaign cron] insights lookup failed', { code: insightsLookupError.code })
-  } else {
-    for (const campaign of insightsDue || []) {
-      try {
-        await syncMetaAdInsights(db, { id: campaign.id, meta_ad_id: String(campaign.meta_ad_id) })
-        insightResults.push({ id: campaign.id, status: 'synced' })
-      } catch (e) {
-        const message = e instanceof Error ? e.message.slice(0, 300) : 'META_INSIGHTS_SYNC_FAILED'
-        await db.from('instagram_ad_campaigns').update({ insights_error: message }).eq('id', campaign.id)
-        insightResults.push({ id: campaign.id, status: 'retry' })
-        console.error('[instagram campaign cron] insights sync failed', { campaignId: campaign.id, error: message })
-      }
-    }
-  }
-
-  return NextResponse.json({ ok: true, claimed: (jobs || []).length, results, insights: insightResults })
+  return NextResponse.json({ ok: true, claimed: (jobs || []).length, results })
 }
 
 export async function GET(request: Request) { return dispatch(request) }
