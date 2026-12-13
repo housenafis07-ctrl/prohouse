@@ -78,7 +78,7 @@ begin
     insert into public.monetization_price_audit(
       product_code,admin_user_id,old_price_uzs,new_price_uzs,
       old_duration_days,new_duration_days,old_active,new_active
-    ) values (v_code,p_admin_user_id,v_old_product.price_uzs,v_price,v_days,v_days,v_old_product.active,false);
+    ) values (v_code,p_admin_user_id,v_old_product.price_uzs,v_price,v_days,v_days,v_old_product.active,p_sales_enabled);
     v_updated := v_updated + 1;
   end loop;
 
