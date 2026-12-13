@@ -36,6 +36,32 @@ export default function ListingOwnerStats({
       .catch(() => {
         // Keep server-provided stats visible if the client refresh request fails.
       })
+
+    void fetch(`/api/account/instagram-promotions/insights?listingId=${encodeURIComponent(listingId)}`, { cache: 'no-store' })
+      .then(async response => response.ok ? response.json() : null)
+      .then(data => {
+        if (cancelled || !data || !Array.isArray(data.campaigns)) return
+        const campaigns = data.campaigns as Array<{ metaInsights?: Array<Record<string, unknown>> }>
+        const rows = campaigns.flatMap(campaign => Array.isArray(campaign.metaInsights) ? campaign.metaInsights : [])
+        const number = (row: Record<string, unknown>, key: string) => {
+          const value = Number(row[key] ?? 0)
+          return Number.isFinite(value) && value >= 0 ? value : 0
+        }
+        setStats(current => current ? { ...current, instagram: {
+          campaigns: campaigns.length,
+          impressions: rows.reduce((sum, row) => sum + number(row, 'impressions'), 0),
+          reachDailySum: rows.reduce((sum, row) => sum + number(row, 'reach'), 0),
+          clicks: rows.reduce((sum, row) => sum + number(row, 'clicks'), 0),
+          spend: rows.reduce((sum, row) => sum + number(row, 'spend'), 0),
+          lastSyncedAt: rows.reduce<string | null>((latest, row) => {
+            const value = typeof row.synced_at === 'string' ? row.synced_at : null
+            return value && (!latest || value > latest) ? value : latest
+          }, null),
+        } } : current)
+      })
+      .catch(() => {
+        // Meta reporting is optional; base listing statistics remain available.
+      })
     return () => { cancelled = true }
   }, [listingId])
 
@@ -103,10 +129,10 @@ export default function ListingOwnerStats({
         <Stat label="Instagram noyob" value={stats.paidAttributedUniqueViews || 0} icon="🎯" />
       </div>
       {(stats.instagram?.campaigns || 0) > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black text-slate-900">Instagram Ads</h3><span className="text-[11px] text-slate-400">Meta Insights · {stats.instagram?.campaigns} kampaniya</span></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black text-slate-900">Instagram Ads</h3><span className="text-[11px] text-slate-400">Meta Ads Insights · {stats.instagram?.campaigns} kampaniya</span></div>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <Stat label="Reklama ko‘rsatishlari" value={stats.instagram?.impressions || 0} icon="▤" />
-          <Stat label="Reklama qamrovi" value={stats.instagram?.reach || 0} icon="◎" />
+          <Stat label="Kunlik qamrovlar yig‘indisi" value={stats.instagram?.reachDailySum || 0} icon="◎" />
           <Stat label="Reklama bosishlari" value={stats.instagram?.clicks || 0} icon="↗" />
           <Stat label="Meta xarajati (USD)" value={stats.instagram?.spend || 0} icon="$" />
         </div>
