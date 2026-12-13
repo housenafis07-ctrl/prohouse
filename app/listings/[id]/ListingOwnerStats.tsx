@@ -11,8 +11,8 @@ export interface ListingOwnerStatsData {
   chatStarts: number
   paidAttributedViews?: number
   paidAttributedUniqueViews?: number
-  instagram?: { campaigns: number; impressions: number; reach: number; clicks: number; spend: number; lastSyncedAt: string | null }
 }
+type InstagramInsightsSummary = { campaigns: number; impressions: number; reachDailySum: number; clicks: number; spend: number; lastSyncedAt: string | null }
 
 export default function ListingOwnerStats({
   listingId,
