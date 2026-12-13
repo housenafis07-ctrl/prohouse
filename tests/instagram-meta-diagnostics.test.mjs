@@ -20,6 +20,9 @@ test('Meta preflight exposes required permission checks and keeps billing as a m
   assert.match(route, /META_ADS_BILLING_VERIFIED/)
   assert.match(meta, /manualVerificationRequired: !operatorVerified/)
   assert.match(meta, /This function never creates or changes Meta objects/)
+  assert.match(meta, /META_BUSINESS_ID/)
+  assert.match(meta, /business_owned_pages/)
+  assert.match(meta, /business_client_pages/)
 })
 
 test('Admin page presents Page discovery and permission diagnostics without creating an ad', () => {
