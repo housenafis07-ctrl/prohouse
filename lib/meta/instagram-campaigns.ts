@@ -213,3 +213,37 @@ export async function setMetaAdStatus(adId: string, status: 'ACTIVE' | 'PAUSED')
     throw new Error(`META_STATUS_${Number(error.code) || 'API'}: ${String(error.message || 'Meta status update failed').slice(0, 240)}`)
   }
 }
+
+
+export type MetaAdInsights = {
+  impressions: number; reach: number; clicks: number; spend: number; ctr: number; cpc: number; cpm: number;
+  date_start: string | null; date_stop: string | null;
+}
+
+/** Fetch one ad's lifetime delivery metrics. Never returns or logs credentials. */
+export async function syncMetaAdInsights(db: Db, campaign: { id: string; meta_ad_id: string }) {
+  const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
+  if (!token || !campaign.meta_ad_id) throw new Error('META_CONFIGURATION_INCOMPLETE')
+  const url = new URL('https://graph.facebook.com/' + GRAPH_VERSION + '/' + encodeURIComponent(campaign.meta_ad_id) + '/insights')
+  url.searchParams.set('fields', 'impressions,reach,clicks,spend,ctr,cpc,cpm,date_start,date_stop')
+  url.searchParams.set('date_preset', 'maximum')
+  url.searchParams.set('access_token', token)
+  const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(20_000) })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok || payload?.error) {
+    const error = payload?.error || {}
+    throw new Error('META_INSIGHTS_' + (Number(error.code) || 'API') + ': ' + String(error.message || 'Meta insights request failed').slice(0, 200))
+  }
+  const row = Array.isArray(payload?.data) ? payload.data[0] : null
+  const numeric = (value: unknown) => { const parsed = Number(value ?? 0); return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0 }
+  const insights: MetaAdInsights = {
+    impressions: numeric(row?.impressions), reach: numeric(row?.reach), clicks: numeric(row?.clicks), spend: numeric(row?.spend),
+    ctr: numeric(row?.ctr), cpc: numeric(row?.cpc), cpm: numeric(row?.cpm),
+    date_start: typeof row?.date_start === 'string' ? row.date_start : null,
+    date_stop: typeof row?.date_stop === 'string' ? row.date_stop : null,
+  }
+  const syncedAt = new Date().toISOString()
+  const { error } = await db.from('instagram_ad_campaigns').update({ meta_insights: insights, insights_synced_at: syncedAt, insights_error: null, updated_at: syncedAt }).eq('id', campaign.id).eq('meta_ad_id', campaign.meta_ad_id)
+  if (error) throw new Error('META_INSIGHTS_PERSIST_FAILED')
+  return { campaignId: campaign.id, insights, syncedAt }
+}
