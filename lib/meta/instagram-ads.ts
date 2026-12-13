@@ -28,7 +28,7 @@ export type MetaDiagnostics = {
   adAccount: MetaAssetCheck
   page: MetaAssetCheck
   instagram: MetaAssetCheck
-  billing: { accountStatus: number | null; disableReason: number | null; manualVerificationRequired: true }
+  billing: { accountStatus: number | null; disableReason: number | null; manualVerificationRequired: boolean; operatorVerified: boolean }
   checkedAt: string
 }
 
@@ -83,6 +83,8 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
   const pageId = cleanId(process.env.META_PAGE_ID)
   const instagramUserId = cleanId(process.env.META_INSTAGRAM_USER_ID)
 
+  const operatorVerified = process.env.META_ADS_BILLING_VERIFIED?.trim() === 'true'
+
   const configured = {
     accessToken: Boolean(token),
     adAccountId: Boolean(adAccountId),
@@ -104,7 +106,7 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
       adAccount: adAccountId ? failure : missing('META_AD_ACCOUNT_ID'),
       page: pageId ? failure : missing('META_PAGE_ID'),
       instagram: instagramUserId ? failure : missing('META_INSTAGRAM_USER_ID'),
-      billing: { accountStatus: null, disableReason: null, manualVerificationRequired: true as const },
+      billing: { accountStatus: null, disableReason: null, manualVerificationRequired: !operatorVerified, operatorVerified },
       checkedAt: new Date().toISOString(),
     }
   }
@@ -135,7 +137,7 @@ export async function diagnoseMetaAssets(): Promise<MetaDiagnostics> {
     ? instagramRaw
     : { ok: true, id: String(instagramRaw.id || ''), username: String(instagramRaw.username || '') }
 
-  return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, billing: { accountStatus: adAccount.account_status ?? null, disableReason: adAccount.disable_reason ?? null, manualVerificationRequired: true as const }, checkedAt: new Date().toISOString() }
+  return { configured, graphVersion: GRAPH_VERSION, adAccount, page, instagram, billing: { accountStatus: adAccount.account_status ?? null, disableReason: adAccount.disable_reason ?? null, manualVerificationRequired: !operatorVerified, operatorVerified }, checkedAt: new Date().toISOString() }
 }
 
 export type MetaPageCandidate = { id: string; name: string; instagramId?: string; instagramUsername?: string }
