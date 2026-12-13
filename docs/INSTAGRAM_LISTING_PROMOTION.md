@@ -27,6 +27,8 @@ Known from the user's Meta Graph API and Business Settings screenshots:
 
 Important unresolved items:
 - The Facebook Page numeric ID has not yet been returned by the Graph API calls tried so far (`me/accounts`, `me/businesses`, and `act_1894292318806739/promote_pages` returned empty data). Do not infer or invent the Page ID. Resolve it using the Business Portfolio's Page asset details or an authorized Page-edge query.
+- The admin-only read-only diagnostic endpoint is `/api/admin/instagram-ads/diagnostics`; it reports configured asset checks, granted permission scopes, billing verification state, and Page discovery candidates without returning the access token or creating Meta objects.
+- Page discovery tries `me/accounts` first, then `META_BUSINESS_ID/owned_pages` and `META_BUSINESS_ID/client_pages`. Configure `META_BUSINESS_ID=16351015950580688` only after confirming that this is the correct Business Portfolio in Meta Business Settings. The discovery result displays the Page ID and linked Instagram identity when Meta returns them.
 - An older draft of this document incorrectly listed ad account `1702515410338017` and the `1zoomda` Business Portfolio. Those are not the IDs/portfolio shown in the latest Meta screenshots. Use `act_1894292318806739` as the current candidate, then verify it from the backend token before enabling production.
 - Keep legacy `@1_zoomda` assets intact; do not delete or disconnect them.
 - Earlier API reads confirmed the ad account was active and returned USD / Asia-Tashkent, but a separate Ads Manager screenshot showed a failed last payment / billing warning. Billing status must be checked again before any live spend.
