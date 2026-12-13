@@ -28,3 +28,14 @@ test('Instagram sales switch is available only behind server-side Meta and sched
   for (const gate of ['META_ADS_LIVE_ENABLED','META_ADS_SCHEDULER_ENABLED','META_ADS_BILLING_VERIFIED']) assert.ok(route.includes(gate))
   assert.doesNotMatch(catalog, /instagram_listing_[137]d/)
 })
+
+
+test('Customer cabinet shows Instagram packages separately with final price only', () => {
+  assert.match(catalog, /instagramProducts=useMemo/)
+  assert.match(catalog, /ROYALHOUSE INSTAGRAM/)
+  assert.match(catalog, /E’loningizni Instagram’da reklama qiling/)
+  assert.match(catalog, /money\(p\.price_uzs\)/)
+  assert.match(catalog, /!p\.code\.startsWith\('instagram_listing_'\)/)
+  assert.doesNotMatch(catalog, /markup_multiplier|markupMultiplier|Mijoz narxi|3× qoida|Media budjeti/)
+  assert.doesNotMatch(catalog, /instagram_listing_\$\{days\}/)
+})
