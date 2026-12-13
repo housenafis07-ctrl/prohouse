@@ -3,6 +3,10 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 const migration = readFileSync('supabase/migrations/20261212100000_add_instagram_campaign_lifecycle.sql', 'utf8')
+const insightsMigration = readFileSync('supabase/migrations/20261213100000_add_instagram_campaign_insights.sql', 'utf8')
+const ownerStats = readFileSync('app/listings/[id]/ListingOwnerStats.tsx', 'utf8')
+const interactions = readFileSync('app/api/listings/interactions/route.ts', 'utf8')
+const metaCampaigns = readFileSync('lib/meta/instagram-campaigns.ts', 'utf8')
 const meta = readFileSync('lib/meta/instagram-campaigns.ts', 'utf8')
 const adminRoute = readFileSync('app/api/admin/instagram-promotions/[id]/route.ts', 'utf8')
 const cron = readFileSync('app/api/cron/instagram-campaigns/route.ts', 'utf8')
@@ -44,4 +48,26 @@ test('scheduler activates only due ads and pauses at end; errors are auditable',
   assert.match(cron, /meta_ad_paused_at_end/)
   assert.match(cron, /scheduler_action_retry/)
   assert.match(cron, /scheduler_action_exhausted/)
+})
+
+
+test('Meta Insights are persisted and refreshed with bounded cadence', () => {
+  assert.match(insightsMigration, /meta_insights jsonb not null default '\\{\\}'::jsonb/)
+  assert.match(insightsMigration, /insights_synced_at timestamptz/)
+  assert.match(metaCampaigns, /\/insights/)
+  assert.match(metaCampaigns, /impressions,reach,clicks,spend,ctr,cpc,cpm/)
+  assert.match(cron, /Date\.now\(\) - 6 \* 60 \* 60 \* 1000/)
+  assert.match(cron, /\.limit\(10\)/)
+})
+
+test('Owner-only listing statistics include attributed visits and Meta campaign metrics', () => {
+  assert.match(interactions, /listing\.owner_id !== effectiveUserId/)
+  assert.match(interactions, /paidAttributedViews/)
+  assert.match(interactions, /instagram,?\s*\}/)
+  assert.match(interactions, /\.eq\('user_id', effectiveUserId\)/)
+  assert.match(ownerStats, /Instagram Ads/)
+  assert.match(ownerStats, /Reklama ko‘rsatishlari/)
+  assert.match(ownerStats, /Reklama qamrovi/)
+  assert.match(ownerStats, /Reklama bosishlari/)
+  assert.match(ownerStats, /Meta xarajati \(USD\)/)
 })
