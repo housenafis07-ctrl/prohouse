@@ -147,8 +147,31 @@ export async function GET(request: Request) {
       else if (event.event_type === 'chat_start') chatStarts += 1
     }
 
+    const { data: campaigns, error: campaignsError } = await admin.from('instagram_ad_campaigns')
+      .select('status,meta_insights,insights_synced_at')
+      .eq('listing_id', listingId)
+      .eq('user_id', effectiveUserId)
+    if (campaignsError) return NextResponse.json({ error: 'INSTAGRAM_STATS_LOAD_FAILED' }, { status: 500 })
+    const instagram = (campaigns || []).reduce((total, campaign) => {
+      const metrics = campaign.meta_insights && typeof campaign.meta_insights === 'object'
+        ? campaign.meta_insights as Record<string, unknown> : {}
+      const value = (key: string) => {
+        const parsed = Number(metrics[key] ?? 0)
+        return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
+      }
+      return {
+        campaigns: total.campaigns + 1,
+        impressions: total.impressions + value('impressions'),
+        reach: total.reach + value('reach'),
+        clicks: total.clicks + value('clicks'),
+        spend: total.spend + value('spend'),
+        lastSyncedAt: !total.lastSyncedAt || (campaign.insights_synced_at && campaign.insights_synced_at > total.lastSyncedAt)
+          ? campaign.insights_synced_at : total.lastSyncedAt,
+      }
+    }, { campaigns: 0, impressions: 0, reach: 0, clicks: 0, spend: 0, lastSyncedAt: null as string | null })
+
     return NextResponse.json(
-      { views, uniqueViews: uniqueKeys.size, todayViews, shares, phoneClicks, chatStarts, paidAttributedViews, paidAttributedUniqueViews: paidAttributedUnique.size },
+      { views, uniqueViews: uniqueKeys.size, todayViews, shares, phoneClicks, chatStarts, paidAttributedViews, paidAttributedUniqueViews: paidAttributedUnique.size, instagram },
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
     )
   }
