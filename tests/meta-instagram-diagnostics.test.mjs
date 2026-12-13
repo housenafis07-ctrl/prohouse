@@ -22,7 +22,9 @@ test('Meta diagnostics are read-only and require superadmin authorization', () =
 
 test('Meta preflight reports account restrictions and Page discovery without treating billing as verified', () => {
   assert.match(client, /account_status,disable_reason/)
-  assert.match(client, /manualVerificationRequired: true/)
+  assert.match(client, /META_ADS_BILLING_VERIFIED/)
+  assert.match(client, /manualVerificationRequired: !operatorVerified/)
+  assert.match(client, /operatorVerified/)
   assert.match(client, /discoverMetaPages/)
   assert.match(client, /discoverMetaPermissions/)
   assert.ok(client.includes('me/permissions'))
