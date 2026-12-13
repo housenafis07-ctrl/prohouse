@@ -25,15 +25,17 @@ Known from the user's Meta Graph API and Business Settings screenshots:
 - Facebook Page asset shown assigned to the System User: `RoyalHouse.uz`; Content, Ads, and Insights permissions were visibly enabled in the assignment dialog.
 - The System User's assigned assets view showed four assets: RoyalHouse.uz Facebook Page, RoyalHouse Ads ad account, RoyalHouse Ads app, and royal.houseuz Instagram account.
 
-Important unresolved items:
-- The Facebook Page numeric ID has not yet been returned by the Graph API calls tried so far (`me/accounts`, `me/businesses`, and `act_1894292318806739/promote_pages` returned empty data). Do not infer or invent the Page ID. Resolve it using the Business Portfolio's Page asset details or an authorized Page-edge query.
+Verified by the Preview admin diagnostic on 2026-12-13:
+- Facebook Page: `RoyalHouse.uz`, ID `1464321830099949`.
+- Linked Instagram professional account: `@royal.houseuz`, ID `17841469240366445`.
+- Ad account: `RoyalHouse Ads`, ID `act_1894292318806739`, currency USD, timezone Asia/Tashkent. The read-only diagnostic reports it usable (`account_status=1`, `disable_reason=0`).
+- Business Portfolio: `royal.houseuz`, ID `16351015950580688`.
 - The admin-only read-only diagnostic endpoint is `/api/admin/instagram-ads/diagnostics`; it reports configured asset checks, granted permission scopes, billing verification state, and Page discovery candidates without returning the access token or creating Meta objects.
-- Page discovery tries `me/accounts` first, then `META_BUSINESS_ID/owned_pages` and `META_BUSINESS_ID/client_pages`. Configure `META_BUSINESS_ID=16351015950580688` only after confirming that this is the correct Business Portfolio in Meta Business Settings. The discovery result displays the Page ID and linked Instagram identity when Meta returns them.
-- An older draft of this document incorrectly listed ad account `1702515410338017` and the `1zoomda` Business Portfolio. Those are not the IDs/portfolio shown in the latest Meta screenshots. Use `act_1894292318806739` as the current candidate, then verify it from the backend token before enabling production.
+- All four required permissions were returned as granted in Preview: `ads_management`, `ads_read`, `business_management`, and `instagram_basic`.
+- The Preview environment has the matching Page, Instagram, ad-account and Business Portfolio identifiers configured. Keep the token server-side; never put it in client code, screenshots, commits, or logs.
 - Keep legacy `@1_zoomda` assets intact; do not delete or disconnect them.
-- Earlier API reads confirmed the ad account was active and returned USD / Asia-Tashkent, but a separate Ads Manager screenshot showed a failed last payment / billing warning. Billing status must be checked again before any live spend.
-- A System User token was created with `ads_management`, `ads_read`, `business_management`, and `instagram_basic`; never put the token in client code, screenshots, commits, or logs. Backend verification and App Review/access-tier requirements remain release gates.
-- A prior attempt to create a creative from an existing Instagram media post failed because the source post was created by an app in Development Mode. Do not make that the only creative path. Test a website-click creative using a new unpublished Page story / `object_story_spec` with the official Instagram actor, subject to Meta's current API validation.
+- `META_ADS_BILLING_VERIFIED=true` is an operator-controlled release flag, not proof from Graph API that the Ads Manager payment method is valid. A separate Ads Manager failed-payment warning was previously observed, so manually confirm billing and account spending eligibility in Ads Manager before any live spend.
+- Backend identity checks are now verified in Preview. App Review/access-tier requirements, payment sandbox tests, and a successful PAUSED campaign/ad-set/creative/ad creation test remain release gates.
 
 ## 3. Media budget and editable 3x selling-price rule
 
