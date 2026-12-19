@@ -60,9 +60,9 @@ test('v22+ Instagram ad creative uses instagram_user_id in object_story_spec', (
 
 
 test('Meta development-mode creative error is translated into a precise operator action', () => {
-  assert.match(campaignHelper, /META_APP_DEVELOPMENT_MODE \\[creative\\]/)
-  assert.match(campaignHelper, /Meta App hozir Development Mode/)
-  assert.match(campaignHelper, /Live \\(Public\\)/)
-  assert.match(campaignHelper, /yangi PAUSED sinovini yarating/)
-  assert.match(campaignHelper, /Meta trace/)
+  assert.ok(campaignHelper.includes('META_APP_DEVELOPMENT_MODE [creative]'))
+  assert.ok(campaignHelper.includes('Meta App hozir Development Mode'))
+  assert.ok(campaignHelper.includes('Live (Public)'))
+  assert.ok(campaignHelper.includes('yangi PAUSED sinovini yarating'))
+  assert.ok(campaignHelper.includes('Meta trace'))
 })
