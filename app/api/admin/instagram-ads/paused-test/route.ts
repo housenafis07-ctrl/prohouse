@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'
+import { getPreviewDatabaseSafetyError, previewDatabaseSafetyResponse } from '@/lib/meta/preview-database-safety'
 import { diagnoseMetaAssets, discoverMetaPermissions } from '@/lib/meta/instagram-ads'
 import { preparePausedInstagramAd } from '@/lib/meta/instagram-campaigns'
 
@@ -11,6 +12,8 @@ const REQUIRED_PERMISSIONS = ['ads_management', 'ads_read', 'business_management
 
 export async function POST(request: NextRequest) {
   const { admin, error } = await requireSuperAdmin()
+  const databaseSafetyError = getPreviewDatabaseSafetyError()
+  if (databaseSafetyError) return NextResponse.json(previewDatabaseSafetyResponse(databaseSafetyError), { status: 503, headers: { 'Cache-Control': 'no-store' } })
   if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
 
   const body = await request.json().catch(() => ({}))
