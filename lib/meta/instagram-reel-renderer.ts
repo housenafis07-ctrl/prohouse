@@ -69,9 +69,26 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
       output: (chunk: unknown, metadata: unknown) => muxer.addVideoChunk(chunk as never, metadata as never),
       error: (error: Error) => { encoderError = error },
     })
-    const config = { codec: 'avc1.42001f', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
-    const support = await (Encoder as unknown as { isConfigSupported?: (value: Record<string, unknown>) => Promise<{ supported: boolean }> }).isConfigSupported?.(config)
-    if (support && !support.supported) throw new Error('H264_ENCODING_NOT_SUPPORTED')
+    const candidates = ['avc1.42002A', 'avc1.4D402A', 'avc1.64002A', 'avc1.42001F', 'avc1.4D401F']
+    const isConfigSupported = (Encoder as unknown as { isConfigSupported?: (value: Record<string, unknown>) => Promise<{ supported: boolean; config?: Record<string, unknown> }> }).isConfigSupported
+    let config: Record<string, unknown> | null = null
+    if (isConfigSupported) {
+      for (const codec of candidates) {
+        const candidate = { codec, width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
+        try {
+          const support = await isConfigSupported.call(Encoder, candidate)
+          if (support.supported) {
+            config = support.config || candidate
+            break
+          }
+        } catch {
+          // Try the next broadly compatible H.264 profile/level.
+        }
+      }
+    } else {
+      config = { codec: 'avc1.42002A', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
+    }
+    if (!config) throw new Error('H264_ENCODING_NOT_SUPPORTED_TRY_ANOTHER_BROWSER')
     encoder.configure(config)
 
     const frameCount = bitmaps.length * SECONDS_PER_SLIDE * FPS
