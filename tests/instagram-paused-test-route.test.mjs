@@ -46,3 +46,8 @@ test('real-estate listing campaigns declare the Housing Special Ad Category', ()
   assert.match(campaignHelper, /error\.error_subcode/)
   assert.match(campaignHelper, /error\.error_user_msg/)
 })
+
+
+test('campaign disables Meta ad set budget sharing explicitly', () => {
+  assert.match(campaignHelper, /is_adset_budget_sharing_enabled:\s*false/)
+})
