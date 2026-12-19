@@ -58,6 +58,13 @@ test('scheduler activates only due ads and pauses at end; errors are auditable',
 })
 
 
+test('Meta Live mode must be confirmed before creating any campaign objects', () => {
+  const guard = meta.indexOf("META_APP_LIVE_CONFIRMED")
+  const firstWrite = meta.indexOf("graphPost(")
+  assert.ok(guard >= 0, 'Meta app Live confirmation guard is required')
+  assert.ok(guard < firstWrite, 'Meta Live confirmation must run before any Graph API object creation')
+})
+
 test('Meta link creative uses the documented picture URL field without calling adimages directly', () => {
   assert.match(meta, /link_data: \{[\s\S]*?picture: imageUrl/)
   assert.doesNotMatch(meta, /graphUploadImage|\/adimages|image_hash: imageHash/)
