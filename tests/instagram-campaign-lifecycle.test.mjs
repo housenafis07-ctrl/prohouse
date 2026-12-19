@@ -47,9 +47,8 @@ test('scheduler activates only due ads and pauses at end; errors are auditable',
 })
 
 
-test('Meta link creative uploads image to ad account and references image_hash', () => {
-  assert.match(meta, /graphUploadImage\(adAccountId, token, imageUrl\)/)
-  assert.match(meta, /link_data: \{[\s\S]*?image_hash: imageHash/)
+test('Meta link creative uses the documented picture URL field without calling adimages directly', () => {
+  assert.match(meta, /link_data: \{[\s\S]*?picture: imageUrl/)
+  assert.doesNotMatch(meta, /graphUploadImage|\/adimages|image_hash: imageHash/)
   assert.doesNotMatch(meta, /link_data: \{[\s\S]{0,240}?image_url:/)
-  assert.match(meta, /\/adimages/)
 })
