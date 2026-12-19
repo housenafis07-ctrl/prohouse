@@ -12,9 +12,23 @@ export async function GET(request: Request) {
   if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
 
   const listingId = new URL(request.url).searchParams.get('listingId')?.trim() || ''
+  const db = serviceClient()
+  if (!listingId) {
+    const { data: drafts, error: draftsError } = await db.from('instagram_content_drafts')
+      .select('id,listing_id,status,format,media_kind,creative,admin_note,created_at,reviewed_at')
+      .order('created_at', { ascending: false }).limit(50)
+    if (draftsError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_QUEUE_LOOKUP_FAILED' }, { status: 500 })
+    const ids = [...new Set((drafts || []).map(item => item.listing_id))]
+    const { data: listings, error: listingsError } = ids.length
+      ? await db.from('listings').select('id,title,status').in('id', ids)
+      : { data: [], error: null }
+    if (listingsError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LISTING_LOOKUP_FAILED' }, { status: 500 })
+    const listingMap = new Map((listings || []).map(item => [item.id, item]))
+    return NextResponse.json({ drafts: (drafts || []).map(item => ({ ...item, listing: listingMap.get(item.listing_id) || null })) },
+      { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
+  }
   if (!UUID.test(listingId)) return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
 
-  const db = serviceClient()
   const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
     db.from('listings').select('id,title,title_ru,status,price,currency,city,district,primary_image_url').eq('id', listingId).maybeSingle(),
     db.from('listing_images').select('storage_path,image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(12),
