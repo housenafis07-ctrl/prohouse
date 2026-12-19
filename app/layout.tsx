@@ -34,6 +34,7 @@ export const metadata: Metadata = {
   title: "Royalhouse — Ko‘chmas mulk platformasi",
   description: "O‘zbekistonda uy topish, sotish, ijaraga olish va ipoteka uchun zamonaviy platforma.",
   alternates: { languages: { uz: 'https://royalhouse.uz/uz', ru: 'https://royalhouse.uz/ru', 'x-default': 'https://royalhouse.uz/uz' } },
+  other: { "facebook-domain-verification": "6je4mjd7gw5g3iyz0j4boruy446x7" },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
