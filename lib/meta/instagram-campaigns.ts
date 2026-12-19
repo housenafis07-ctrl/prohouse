@@ -74,6 +74,13 @@ export async function preparePausedInstagramAd(
   const instagramActorId = configuredId(process.env.META_INSTAGRAM_USER_ID)
   if (!token || !adAccountId || !pageId || !instagramActorId) throw new Error('META_CONFIGURATION_INCOMPLETE')
 
+  // Meta rejects ad creatives while the app is in Development Mode. Require an explicit
+  // operator confirmation before creating any Meta objects, avoiding orphaned PAUSED
+  // campaigns/ad sets when the creative endpoint is guaranteed to fail.
+  if (process.env.META_APP_LIVE_CONFIRMED !== 'true') {
+    throw new Error('META_APP_NOT_LIVE_CONFIRMED: Switch RoyalHouse Ads to Live in Meta for Developers, then set META_APP_LIVE_CONFIRMED=true in the Preview environment. No Meta objects were created.')
+  }
+
   const diagnostics = await diagnoseMetaAssets()
   if (!diagnostics.adAccount.ok || !diagnostics.page.ok || !diagnostics.instagram.ok) {
     throw new Error('META_ASSET_PREFLIGHT_FAILED')
