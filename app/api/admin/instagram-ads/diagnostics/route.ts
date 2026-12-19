@@ -29,6 +29,9 @@ export async function GET() {
       missing: permissionChecks.filter(item => !item.granted).map(item => item.permission),
       error: permissions.error || null,
     },
+    appMode: {
+      liveConfirmed: process.env.META_APP_LIVE_CONFIRMED === 'true',
+    },
     releaseGates: {
       live: process.env.META_ADS_LIVE_ENABLED === 'true',
       scheduler: process.env.META_ADS_SCHEDULER_ENABLED === 'true',
