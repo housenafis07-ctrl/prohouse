@@ -1,0 +1,144 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useMemo, useState } from 'react'
+
+type Listing = { id:string; title:string|null; titleRu?:string|null; status:string; price:number|string|null; currency:string|null; city:string|null; district:string|null }
+type Media = { id:string; url:string; source:string }
+type StudioData = { listing:Listing; media:Media[]; mediaExpiresInSeconds:number }
+type Format = 'reel_storyboard'|'feed_portrait'|'story'
+
+const TEST_LISTING_ID = '9288622c-26c8-4e84-9aaa-597b7aeb88a8'
+
+export default function InstagramContentStudioPage() {
+  const [listingId,setListingId] = useState(TEST_LISTING_ID)
+  const [data,setData] = useState<StudioData|null>(null)
+  const [format,setFormat] = useState<Format>('reel_storyboard')
+  const [selected,setSelected] = useState<string[]>([])
+  const [headline,setHeadline] = useState('')
+  const [caption,setCaption] = useState('')
+  const [cta,setCta] = useState('Batafsil')
+  const [loading,setLoading] = useState(false)
+  const [saving,setSaving] = useState(false)
+  const [error,setError] = useState('')
+  const [saved,setSaved] = useState<{id:string;status:string}|null>(null)
+
+  const selectedMedia = useMemo(()=>data?.media.filter(item=>selected.includes(item.id))||[],[data,selected])
+  const listing = data?.listing
+  const ratioClass = format==='feed_portrait'?'aspect-[4/5]':'aspect-[9/16]'
+
+  async function loadListing() {
+    setLoading(true);setError('');setSaved(null)
+    try {
+      const response=await fetch('/api/admin/instagram-content-studio?listingId='+encodeURIComponent(listingId),{cache:'no-store'})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok) throw new Error(result.error||'E’lon ma’lumotlari olinmadi')
+      const next=result as StudioData
+      setData(next)
+      const first=next.media[0]
+      setSelected(first?[first.id]:[])
+      const title=next.listing.title||'Ko‘chmas mulk'
+      const place=[next.listing.district,next.listing.city].filter(Boolean).join(', ')
+      const price=next.listing.price?new Intl.NumberFormat('uz-UZ').format(Number(next.listing.price))+' '+(next.listing.currency||'so‘m'):''
+      setHeadline(title.slice(0,90))
+      setCaption([title,place,price,'Batafsil ma’lumot va ko‘rish uchun RoyalHouse saytiga o‘ting.'].filter(Boolean).join('\n'))
+    } catch(e) { setData(null);setError(e instanceof Error?e.message:'Xatolik') }
+    finally { setLoading(false) }
+  }
+
+  useEffect(()=>{void loadListing()},[])
+
+  function toggleMedia(id:string) {
+    setSelected(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id].slice(0,8))
+  }
+
+  async function saveDraft() {
+    setSaving(true);setError('');setSaved(null)
+    try {
+      const response=await fetch('/api/admin/instagram-content-studio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        listingId,format,mediaKind:format==='reel_storyboard'?'photo_slideshow':'single_image',
+        selectedMedia:selected,headline,caption,cta
+      })})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok) throw new Error(result.error||'Qoralama saqlanmadi')
+      setSaved(result.draft)
+    } catch(e) { setError(e instanceof Error?e.message:'Xatolik') }
+    finally { setSaving(false) }
+  }
+
+  return <main className="min-h-screen bg-slate-50 text-slate-950">
+    <header className="border-b bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
+      <Link href="/admin/instagram-promotions" className="text-sm font-bold text-emerald-700">← Instagram buyurtmalari</Link>
+      <h1 className="text-lg font-black">Instagram kontent studiyasi</h1><span className="text-xs text-slate-500">Admin</span>
+    </div></header>
+    <div className="mx-auto max-w-7xl px-4 py-7">
+      <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
+        <b>Kontent qoralamasi rejimi.</b> Bu sahifa hozircha tayyor dizaynni ko‘rsatadi va moderatsiyaga yuboradi. MP4 video render qilish yoki Instagram’ga nashr etish hali bajarilmaydi. Hech qanday reklama yoki xarajat yaratilmaydi.
+      </div>
+      <section className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4">
+        <label className="min-w-[280px] flex-1 text-sm font-semibold">RoyalHouse e’lon ID
+          <input value={listingId} onChange={e=>setListingId(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2 font-mono text-xs" />
+        </label>
+        <button onClick={()=>void loadListing()} disabled={loading} className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading?'Yuklanmoqda…':'E’lonni yuklash'}</button>
+      </section>
+      {error&&<p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {saved&&<p className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Qoralama moderatsiyaga yuborildi: {saved.id} · {saved.status}</p>}
+      {listing&&<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <section className="space-y-5">
+          <div className="rounded-2xl border bg-white p-5">
+            <h2 className="font-black">1. Instagram formatini tanlang</h2>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              {([{id:'reel_storyboard',label:'Reels storyboard',detail:'9:16 · foto slaydlar'},{id:'story',label:'Stories',detail:'9:16 · bitta kreativ'},{id:'feed_portrait',label:'Feed',detail:'4:5 · portret'}] as const).map(item=><button key={item.id} onClick={()=>setFormat(item.id)} className={'rounded-xl border p-3 text-left '+(format===item.id?'border-fuchsia-500 bg-fuchsia-50':'border-slate-200')}><b className="block text-sm">{item.label}</b><span className="text-xs text-slate-500">{item.detail}</span></button>)}
+            </div>
+            <p className="mt-3 text-xs text-slate-500">Reels storyboard — videoga aylantirish uchun kadrlar ketma-ketligi. Bu bosqichda hali MP4 fayl hosil qilinmaydi.</p>
+          </div>
+          <div className="rounded-2xl border bg-white p-5">
+            <h2 className="font-black">2. E’lon rasmlarini tanlang</h2>
+            <p className="mt-1 text-xs text-slate-500">8 tagacha rasm tanlash mumkin. Birinchi tanlangan rasm preview muqovasi bo‘ladi.</p>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {data?.media.map(item=><button type="button" key={item.id} onClick={()=>toggleMedia(item.id)} className={'overflow-hidden rounded-xl border-2 text-left '+(selected.includes(item.id)?'border-fuchsia-600':'border-slate-200')}>
+                <img src={item.url} alt="E’lon rasmi" className="aspect-square w-full object-cover" />
+                <span className="block p-2 text-xs font-semibold">{selected.includes(item.id)?'✓ Tanlangan':'Tanlash'}</span>
+              </button>)}
+            </div>
+            {!data?.media.length&&<p className="mt-3 text-sm text-amber-700">Ishonchli Supabase storage manzilida rasm topilmadi.</p>}
+          </div>
+          <div className="rounded-2xl border bg-white p-5">
+            <h2 className="font-black">3. Matn va dizayn</h2>
+            <label className="mt-3 block text-sm font-semibold">Rasm/Reels sarlavhasi
+              <input value={headline} maxLength={90} onChange={e=>setHeadline(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
+              <span className="text-xs text-slate-400">{headline.length}/90</span>
+            </label>
+            <label className="mt-3 block text-sm font-semibold">Instagram tavsifi
+              <textarea value={caption} maxLength={2200} onChange={e=>setCaption(e.target.value)} rows={5} className="mt-1 w-full rounded-lg border px-3 py-2" />
+              <span className="text-xs text-slate-400">{caption.length}/2200</span>
+            </label>
+            <label className="mt-3 block text-sm font-semibold">Tugma matni
+              <input value={cta} maxLength={32} onChange={e=>setCta(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-5">
+            <p className="max-w-xl text-xs text-slate-500">Saqlash reklama yaratmaydi. Qoralama admin moderatsiyasiga yuboriladi; tasdiqlash alohida amalga oshiriladi.</p>
+            <button onClick={()=>void saveDraft()} disabled={saving||!selected.length||!headline.trim()} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{saving?'Saqlanmoqda…':'Qoralamani moderatsiyaga yuborish'}</button>
+          </div>
+        </section>
+        <aside className="h-fit rounded-2xl border bg-white p-5">
+          <h2 className="font-black">4. Instagram preview</h2>
+          <p className="mt-1 text-xs text-slate-500">{format==='feed_portrait'?'Feed 4:5':format==='story'?'Stories 9:16':'Reels 9:16 storyboard'} · birinchi tanlangan rasm muqova</p>
+          <div className={'relative mx-auto mt-4 w-full max-w-[280px] overflow-hidden rounded-2xl bg-slate-900 text-white '+ratioClass}>
+            {selectedMedia[0]&&<img src={selectedMedia[0].url} alt="Kreativ preview" className="absolute inset-0 h-full w-full object-cover" />}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/20" />
+            <div className="absolute left-4 right-4 top-4"><span className="rounded bg-white/90 px-2 py-1 text-[10px] font-black tracking-widest text-slate-900">ROYALHOUSE</span></div>
+            <div className="absolute bottom-5 left-4 right-4">
+              <p className="text-xl font-black leading-tight drop-shadow">{headline||'E’lon sarlavhasi'}</p>
+              <p className="mt-2 text-xs font-medium">{[listing.district,listing.city].filter(Boolean).join(' · ')}</p>
+              <span className="mt-3 inline-block rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-950">{cta||'Batafsil'}</span>
+            </div>
+          </div>
+          <p className="mt-3 whitespace-pre-wrap text-xs text-slate-600">{caption}</p>
+          <p className="mt-3 text-[11px] text-slate-400">RoyalHouse e’loni: {listing.title||listing.id}</p>
+        </aside>
+      </div>}
+    </div>
+  </main>
+}
