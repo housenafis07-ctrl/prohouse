@@ -73,9 +73,15 @@ export async function POST(request: Request) {
   }
 
   const db = serviceClient()
-  const { data: listing, error: listingError } = await db.from('listings').select('id,status').eq('id', listingId).maybeSingle()
-  if (listingError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
+  const [{ data: listing, error: listingError }, { data: listingImages, error: mediaError }] = await Promise.all([
+    db.from('listings').select('id,status,primary_image_url').eq('id', listingId).maybeSingle(),
+    db.from('listing_images').select('storage_path,image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(12),
+  ])
+  if (listingError || mediaError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
   if (!listing || listing.status !== 'active') return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ACTIVE' }, { status: 409 })
+  const validIds = new Set((listingImages || []).map((_, index) => String(index)))
+  if (!listingImages?.length && listing.primary_image_url) validIds.add('primary')
+  if (selectedMedia.some(id => !validIds.has(id))) return NextResponse.json({ error: 'INSTAGRAM_MEDIA_NOT_IN_LISTING' }, { status: 400 })
 
   const { data: draft, error: insertError } = await db.from('instagram_content_drafts').insert({
     listing_id: listingId,
@@ -91,4 +97,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'INSTAGRAM_DRAFT_SAVE_FAILED' }, { status: 500 })
   }
   return NextResponse.json({ ok: true, draft }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
+}
+
+export async function PATCH(request: Request) {
+  const { admin, error } = await requireSuperAdmin()
+  if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
+  const body = await request.json().catch(() => ({}))
+  const draftId = String(body?.draftId || '').trim()
+  const action = String(body?.action || '')
+  if (!UUID.test(draftId) || !['approve','request_changes','reject'].includes(action)) {
+    return NextResponse.json({ error: 'INVALID_INSTAGRAM_REVIEW_ACTION' }, { status: 400 })
+  }
+  const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'changes_requested'
+  const db = serviceClient()
+  const { data, error: updateError } = await db.from('instagram_content_drafts')
+    .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('id', draftId).eq('status', 'pending_review')
+    .select('id,status,reviewed_at').maybeSingle()
+  if (updateError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_REVIEW_FAILED' }, { status: 500 })
+  if (!data) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_PENDING_REVIEW' }, { status: 409 })
+  return NextResponse.json({ ok: true, draft: data }, { headers: { 'Cache-Control': 'no-store' } })
 }
