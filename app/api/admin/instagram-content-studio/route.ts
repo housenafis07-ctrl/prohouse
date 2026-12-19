@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'
+import { getPreviewDatabaseSafetyError, previewDatabaseSafetyResponse } from '@/lib/meta/preview-database-safety'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -9,6 +10,8 @@ const FORMATS = new Set(['reel_storyboard', 'feed_portrait', 'story'])
 
 export async function GET(request: Request) {
   const { admin, error } = await requireSuperAdmin()
+  const databaseSafetyError = getPreviewDatabaseSafetyError()
+  if (databaseSafetyError) return NextResponse.json(previewDatabaseSafetyResponse(databaseSafetyError), { status: 503, headers: { 'Cache-Control': 'no-store' } })
   if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
 
   const listingId = new URL(request.url).searchParams.get('listingId')?.trim() || ''
@@ -88,6 +91,8 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const { admin, error } = await requireSuperAdmin()
+  const databaseSafetyError = getPreviewDatabaseSafetyError()
+  if (databaseSafetyError) return NextResponse.json(previewDatabaseSafetyResponse(databaseSafetyError), { status: 503, headers: { 'Cache-Control': 'no-store' } })
   if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
 
   const body = await request.json().catch(() => ({}))
@@ -139,6 +144,8 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   const { admin, error } = await requireSuperAdmin()
+  const databaseSafetyError = getPreviewDatabaseSafetyError()
+  if (databaseSafetyError) return NextResponse.json(previewDatabaseSafetyResponse(databaseSafetyError), { status: 503, headers: { 'Cache-Control': 'no-store' } })
   if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
   const body = await request.json().catch(() => ({}))
   const draftId = String(body?.draftId || '').trim()
