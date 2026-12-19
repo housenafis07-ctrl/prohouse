@@ -40,7 +40,10 @@ test('approval, preparation and scheduler fail closed unless all release gates a
 })
 
 test('scheduler activates only due ads and pauses at end; errors are auditable', () => {
-  assert.match(cron, /setMetaAdStatus\(String\(job\.meta_ad_id\), job\.action === 'activate' \? 'ACTIVE' : 'PAUSED'\)/)
+  assert.match(cron, /setMetaCampaignDeliveryStatus\\(/)
+  assert.match(cron, /select\\('meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id'\\)/)
+  assert.match(meta, /status === 'ACTIVE'[\\s\\S]*?campaign[\\s\\S]*?adset[\\s\\S]*?ad/)
+  assert.match(meta, /status === 'PAUSED'[\\s\\S]*?ad[\\s\\S]*?adset[\\s\\S]*?campaign/)
   assert.match(cron, /meta_ad_paused_at_end/)
   assert.match(cron, /scheduler_action_retry/)
   assert.match(cron, /scheduler_action_exhausted/)
