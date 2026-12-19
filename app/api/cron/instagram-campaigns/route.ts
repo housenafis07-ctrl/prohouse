@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { serviceClient } from '@/utils/admin/auth'
-import { setMetaAdStatus } from '@/lib/meta/instagram-campaigns'
+import { setMetaCampaignDeliveryStatus } from '@/lib/meta/instagram-campaigns'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -27,8 +27,16 @@ async function dispatch(request: Request) {
   for (const job of jobs || []) {
     const targetStatus = job.action === 'activate' ? 'active' : 'completed'
     try {
-      if (!job.meta_ad_id) throw new Error('META_AD_ID_MISSING')
-      await setMetaAdStatus(String(job.meta_ad_id), job.action === 'activate' ? 'ACTIVE' : 'PAUSED')
+      const { data: metaObjects, error: metaObjectsError } = await db.from('instagram_ad_campaigns')
+        .select('meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id')
+        .eq('id', job.id)
+        .maybeSingle()
+      if (metaObjectsError || !metaObjects) throw new Error('META_CAMPAIGN_HIERARCHY_LOOKUP_FAILED')
+      await setMetaCampaignDeliveryStatus({
+        campaignId: metaObjects.meta_campaign_id,
+        adsetId: metaObjects.meta_adset_id,
+        adId: metaObjects.meta_ad_id,
+      }, job.action === 'activate' ? 'ACTIVE' : 'PAUSED')
       const { error: updateError } = await db.from('instagram_ad_campaigns')
         .update({ status: targetStatus, worker_action: null, lease_until: null, last_error: null, updated_at: new Date().toISOString() })
         .eq('id', job.id)
@@ -37,7 +45,7 @@ async function dispatch(request: Request) {
       await db.from('instagram_ad_campaign_events').insert({
         campaign_id: job.id,
         event_type: job.action === 'activate' ? 'meta_ad_activated' : 'meta_ad_paused_at_end',
-        details: { meta_ad_id: job.meta_ad_id, attempt: job.attempt_count },
+        details: { meta_campaign_id: metaObjects.meta_campaign_id, meta_adset_id: metaObjects.meta_adset_id, meta_ad_id: metaObjects.meta_ad_id, attempt: job.attempt_count },
       })
       results.push({ id: job.id, action: job.action, status: targetStatus })
     } catch (e) {
