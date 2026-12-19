@@ -23,6 +23,8 @@ export default function InstagramContentStudioPage() {
   const [error,setError] = useState('')
   const [saved,setSaved] = useState<{id:string;status:string}|null>(null)
   const [reviewing,setReviewing] = useState(false)
+  const [drafts,setDrafts] = useState<Array<{id:string;listing_id:string;status:string;format:string;creative:Record<string,string>;created_at:string;listing:{title:string|null}|null}>>([])
+  const [queueLoading,setQueueLoading] = useState(false)
 
   const selectedMedia = useMemo(()=>data?.media.filter(item=>selected.includes(item.id))||[],[data,selected])
   const listing = data?.listing
@@ -47,7 +49,16 @@ export default function InstagramContentStudioPage() {
     finally { setLoading(false) }
   }
 
-  useEffect(()=>{void loadListing()},[])
+  async function loadDraftQueue() {
+    setQueueLoading(true)
+    try {
+      const response=await fetch('/api/admin/instagram-content-studio',{cache:'no-store'})
+      const result=await response.json().catch(()=>({}))
+      if(response.ok) setDrafts(result.drafts||[])
+    } finally { setQueueLoading(false) }
+  }
+
+  useEffect(()=>{void loadListing();void loadDraftQueue()},[])
 
   function toggleMedia(id:string) {
     setSelected(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id].slice(0,8))
@@ -61,6 +72,18 @@ export default function InstagramContentStudioPage() {
       const result=await response.json().catch(()=>({}))
       if(!response.ok) throw new Error(result.error||'Admin tasdig‘i saqlanmadi')
       setSaved(result.draft)
+      await loadDraftQueue()
+    } catch(e) { setError(e instanceof Error?e.message:'Xatolik') }
+    finally { setReviewing(false) }
+  }
+
+  async function reviewQueueDraft(draftId:string, action:'approve'|'request_changes'|'reject') {
+    setReviewing(true);setError('')
+    try {
+      const response=await fetch('/api/admin/instagram-content-studio',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId,action})})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok) throw new Error(result.error||'Moderatsiya bajarilmadi')
+      await loadDraftQueue()
     } catch(e) { setError(e instanceof Error?e.message:'Xatolik') }
     finally { setReviewing(false) }
   }
@@ -75,6 +98,7 @@ export default function InstagramContentStudioPage() {
       const result=await response.json().catch(()=>({}))
       if(!response.ok) throw new Error(result.error||'Qoralama saqlanmadi')
       setSaved(result.draft)
+      await loadDraftQueue()
     } catch(e) { setError(e instanceof Error?e.message:'Xatolik') }
     finally { setSaving(false) }
   }
@@ -96,6 +120,13 @@ export default function InstagramContentStudioPage() {
       </section>
       {error&&<p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {saved&&<div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"><p className="font-semibold">Qoralama: {saved.id} · {saved.status}</p>{saved.status==='pending_review'&&<button onClick={()=>void approveDraft()} disabled={reviewing} className="mt-2 rounded-lg bg-emerald-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{reviewing?'Tasdiqlanmoqda…':'Admin sifatida kontentni tasdiqlash'}</button>}{saved.status==='approved'&&<p className="mt-1 text-xs">Kontent admin tomonidan tasdiqlandi. Bu hali Instagram’ga nashr etmaydi va reklama yaratmaydi.</p>}</div>}
+      <section className="mb-5 rounded-2xl border bg-white p-5">
+        <div className="flex items-center justify-between"><h2 className="font-black">Kontent moderatsiyasi</h2><button onClick={()=>void loadDraftQueue()} className="text-xs font-bold text-fuchsia-800">Yangilash</button></div>
+        {queueLoading?<p className="mt-3 text-sm text-slate-500">Navbat yuklanmoqda…</p>:!drafts.length?<p className="mt-3 text-sm text-slate-500">Hozircha qoralamalar yo‘q.</p>:<div className="mt-3 space-y-2">{drafts.map(draft=><div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
+          <div><p className="text-sm font-bold">{draft.listing?.title||draft.listing_id}</p><p className="text-xs text-slate-500">{draft.format} · {draft.status} · {new Date(draft.created_at).toLocaleString('uz-UZ')}</p><p className="text-xs">{draft.creative?.headline||''}</p></div>
+          {draft.status==='pending_review'&&<div className="flex gap-2"><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Tasdiqlash</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'request_changes')} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Tuzatishga</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'reject')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">Rad etish</button></div>}
+        </div>)}</div>}
+      </section>
       {listing&&<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="space-y-5">
           <div className="rounded-2xl border bg-white p-5">
