@@ -34,7 +34,7 @@ npx supabase db reset
 Create a local `.env.local` (do not commit it) and set:
 
 - `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321`
-- `NEXT_PUBLIC_SUPABASE_ANON_KEY=<local anon key printed by supabase start>`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<local publishable/anon key printed by supabase start>`
 - `SUPABASE_SERVICE_ROLE_KEY=<local service role key printed by supabase start>`
 
 Keep all Meta live-ad flags disabled. Do not add Production credentials to this file.
