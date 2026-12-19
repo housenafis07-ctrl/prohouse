@@ -207,11 +207,11 @@ export async function preparePausedInstagramAd(
   return { status: finalStatus, metaAdId, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }
 }
 
-export async function setMetaAdStatus(adId: string, status: 'ACTIVE' | 'PAUSED') {
+async function updateMetaObjectStatus(objectId: string, status: 'ACTIVE' | 'PAUSED', step: string) {
   const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
-  if (!token || !adId) throw new Error('META_CONFIGURATION_INCOMPLETE')
+  if (!token || !objectId) throw new Error('META_CONFIGURATION_INCOMPLETE')
   const body = new URLSearchParams({ status, access_token: token })
-  const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(adId)}`, {
+  const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(objectId)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -221,6 +221,28 @@ export async function setMetaAdStatus(adId: string, status: 'ACTIVE' | 'PAUSED')
   const payload = await response.json().catch(() => ({}))
   if (!response.ok || payload?.error || payload?.success !== true) {
     const error = payload?.error || {}
-    throw new Error(`META_STATUS_${Number(error.code) || 'API'}: ${String(error.message || 'Meta status update failed').slice(0, 240)}`)
+    throw new Error(`META_STATUS_${Number(error.code) || 'API'} [${step}]: ${String(error.message || 'Meta status update failed').slice(0, 240)}`)
   }
+}
+
+/** Update all three Meta delivery levels in a safe order. */
+export async function setMetaCampaignDeliveryStatus(
+  objects: { campaignId: string | null; adsetId: string | null; adId: string | null },
+  status: 'ACTIVE' | 'PAUSED',
+) {
+  if (!objects.campaignId || !objects.adsetId || !objects.adId) {
+    throw new Error('META_CAMPAIGN_HIERARCHY_INCOMPLETE')
+  }
+  const steps = status === 'ACTIVE'
+    ? [
+        { id: objects.campaignId, name: 'campaign' },
+        { id: objects.adsetId, name: 'adset' },
+        { id: objects.adId, name: 'ad' },
+      ]
+    : [
+        { id: objects.adId, name: 'ad' },
+        { id: objects.adsetId, name: 'adset' },
+        { id: objects.campaignId, name: 'campaign' },
+      ]
+  for (const step of steps) await updateMetaObjectStatus(step.id, status, step.name)
 }
