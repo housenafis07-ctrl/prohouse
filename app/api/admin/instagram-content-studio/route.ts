@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
   const { data: draft, error: insertError } = await db.from('instagram_content_drafts').insert({
     listing_id: listingId,
-    created_by: admin.id,
+    created_by: admin.user.id,
     status: 'pending_review',
     format,
     media_kind: mediaKind,
@@ -111,7 +111,7 @@ export async function PATCH(request: Request) {
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'changes_requested'
   const db = serviceClient()
   const { data, error: updateError } = await db.from('instagram_content_drafts')
-    .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', draftId).eq('status', 'pending_review')
     .select('id,status,reviewed_at').maybeSingle()
   if (updateError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_REVIEW_FAILED' }, { status: 500 })
