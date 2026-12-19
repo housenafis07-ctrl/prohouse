@@ -52,4 +52,35 @@ begin
 end
 $$;
 
+
+-- Verify the canonical migration's structural and privilege guarantees.
+do $
+declare
+  fk_count integer;
+begin
+  select count(*) into fk_count
+  from pg_constraint
+  where conrelid = 'public.instagram_content_drafts'::regclass
+    and contype = 'f';
+  if fk_count <> 3 then
+    raise exception 'Expected 3 foreign keys (listing, creator, reviewer), found %', fk_count;
+  end if;
+
+  if to_regclass('public.instagram_content_drafts_listing_created_idx') is null
+    or to_regclass('public.instagram_content_drafts_status_created_idx') is null then
+    raise exception 'Expected Instagram draft indexes were not created';
+  end if;
+
+  if has_table_privilege('anon','public.instagram_content_drafts','UPDATE')
+    or has_table_privilege('anon','public.instagram_content_drafts','DELETE')
+    or has_table_privilege('authenticated','public.instagram_content_drafts','UPDATE')
+    or has_table_privilege('authenticated','public.instagram_content_drafts','DELETE') then
+    raise exception 'Browser roles must not update or delete raw Instagram drafts';
+  end if;
+end
+$;
+
+-- Re-running the additive migration must remain safe and idempotent.
+\ir ../../supabase/migrations/20261219150000_add_instagram_content_drafts.sql
+
 select 'Neon isolated PostgreSQL migration test passed' as result;
