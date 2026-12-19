@@ -34,3 +34,12 @@ test('admin Preview exposes the selected listing preflight action and readiness 
   assert.match(page, /E’lonni tekshirish/)
   assert.match(page, /readyForPausedPreparation/)
 })
+
+test('missing campaign lifecycle migration is reported as a specific readiness blocker', () => {
+  assert.match(route, /isMissingCampaignSchema/)
+  assert.match(route, /INSTAGRAM_CAMPAIGN_SCHEMA_NOT_APPLIED/)
+  assert.match(route, /campaignSchemaReady/)
+  assert.match(route, /INSTAGRAM_CAMPAIGN_LOOKUP_FAILED/)
+  const page = readFileSync('app/admin/instagram-promotions/page.tsx', 'utf8')
+  assert.match(page, /Ma’lumotlar bazasi migratsiyasi yetishmayapti/)
+})
