@@ -22,7 +22,7 @@ insert into public.monetization_products values ('instagram_listing_1d',1),('ins
 insert into public.monetization_orders values ('33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111','pending');
 insert into public.monetization_order_items values ('44444444-4444-4444-8444-444444444444','33333333-3333-4333-8333-333333333333','instagram_listing_1d','22222222-2222-4222-8222-222222222222','{}');
 
-\ir ../../supabase/migrations/20261219181000_add_instagram_campaign_lifecycle.sql
+\ir ../../supabase/migrations/20261219134706_add_instagram_campaign_lifecycle.sql
 
 update public.monetization_orders set status='paid' where id='33333333-3333-4333-8333-333333333333';
 do $$
