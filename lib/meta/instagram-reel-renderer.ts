@@ -70,7 +70,7 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
       error: (error: Error) => { encoderError = error },
     })
     const config = { codec: 'avc1.42001f', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
-    const support = await Encoder.isConfigSupported?.(config)
+    const support = await (Encoder as unknown as { isConfigSupported?: (value: Record<string, unknown>) => Promise<{ supported: boolean }> }).isConfigSupported?.(config)
     if (support && !support.supported) throw new Error('H264_ENCODING_NOT_SUPPORTED')
     encoder.configure(config)
 
