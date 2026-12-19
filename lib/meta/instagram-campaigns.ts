@@ -35,6 +35,16 @@ async function graphPost(path: string, token: string, fields: Record<string, str
   const payload = await response.json().catch(() => ({}))
   if (!response.ok || payload?.error || !payload?.id) {
     const error = payload?.error || {}
+    if (Number(error.error_subcode) === 1885183) {
+      throw new Error(
+        'META_APP_DEVELOPMENT_MODE [creative]: Meta App hozir Development Mode’da. ' +
+        'Meta Ads Manager reklama kreativini yaratish uchun ilova Live (Public) holatida bo‘lishi shart. ' +
+        'Meta for Developers → RoyalHouse Ads → App settings / App mode bo‘limida Live rejimini yoqing; ' +
+        'Privacy Policy URL va talab qilingan ilova ma’lumotlarini to‘ldiring. ' +
+        'So‘ng yangi PAUSED sinovini yarating. Reklama avtomatik yoqilmaydi va budjet sarflanmaydi.' +
+        (error.fbtrace_id ? ` Meta trace: ${String(error.fbtrace_id).slice(0, 80)}` : '')
+      )
+    }
     const details = [error.error_subcode ? `subcode=${error.error_subcode}` : '', error.error_user_title ? `title=${String(error.error_user_title).slice(0, 120)}` : '', error.error_user_msg ? `hint=${String(error.error_user_msg).slice(0, 240)}` : '', error.fbtrace_id ? `trace=${String(error.fbtrace_id).slice(0, 80)}` : ''].filter(Boolean).join('; ')
     throw new Error(`META_${Number(error.code) || 'API'} [${step}]: ${String(error.message || 'Meta API request failed').slice(0, 240)}${details ? ` (${details})` : ''}`)
   }
