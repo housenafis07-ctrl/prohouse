@@ -45,3 +45,11 @@ test('scheduler activates only due ads and pauses at end; errors are auditable',
   assert.match(cron, /scheduler_action_retry/)
   assert.match(cron, /scheduler_action_exhausted/)
 })
+
+
+test('Meta link creative uploads image to ad account and references image_hash', () => {
+  assert.match(meta, /graphUploadImage\(adAccountId, token, imageUrl\)/)
+  assert.match(meta, /link_data: \{[\s\S]*?image_hash: imageHash/)
+  assert.doesNotMatch(meta, /link_data: \{[\s\S]{0,240}?image_url:/)
+  assert.match(meta, /\/adimages/)
+})
