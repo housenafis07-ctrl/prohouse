@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const migration = readFileSync('supabase/migrations/20261211180000_add_instagram_promotion_pricing.sql', 'utf8')
+const migration = readFileSync('supabase/migrations/20261213125017_add_instagram_promotion_pricing.sql', 'utf8')
 const route = readFileSync('app/api/admin/instagram-pricing/route.ts', 'utf8')
 const page = readFileSync('app/admin/instagram-pricing/page.tsx', 'utf8')
 const catalog = readFileSync('app/account/monetization/page.tsx', 'utf8')
