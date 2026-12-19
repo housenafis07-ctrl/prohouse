@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { renderInstagramReel } from '@/lib/meta/instagram-reel-renderer'
 import { useEffect, useMemo, useState } from 'react'
 
 type Listing = { id:string; title:string|null; titleRu?:string|null; status:string; price:number|string|null; currency:string|null; city:string|null; district:string|null }
@@ -26,6 +27,9 @@ export default function InstagramContentStudioPage() {
   const [reviewing,setReviewing] = useState(false)
   const [drafts,setDrafts] = useState<Array<{id:string;listing_id:string;status:string;format:string;creative:Record<string,string>;created_at:string;listing:{title:string|null}|null}>>([])
   const [queueLoading,setQueueLoading] = useState(false)
+  const [mp4Url,setMp4Url] = useState('')
+  const [rendering,setRendering] = useState(false)
+  const [renderProgress,setRenderProgress] = useState(0)
 
   const selectedMedia = useMemo(()=>data?.media.filter(item=>selected.includes(item.id))||[],[data,selected])
   const listing = data?.listing
@@ -92,6 +96,25 @@ export default function InstagramContentStudioPage() {
     finally { setReviewing(false) }
   }
 
+  async function renderReel() {
+    if (!selectedMedia.length) return
+    setRendering(true);setRenderProgress(0);setError('')
+    try {
+      const blob = await renderInstagramReel({
+        images: selectedMedia,
+        headline,
+        location: [listing?.district,listing?.city].filter(Boolean).join(' · '),
+        cta,
+        onProgress: setRenderProgress,
+      })
+      setMp4Url(current=>{if(current)URL.revokeObjectURL(current);return URL.createObjectURL(blob)})
+    } catch(e) {
+      setError(e instanceof Error?e.message:'MP4 video yaratilmadi')
+    } finally { setRendering(false) }
+  }
+
+  useEffect(()=>()=>{if(mp4Url)URL.revokeObjectURL(mp4Url)},[mp4Url])
+
   async function saveDraft() {
     setSaving(true);setError('');setSaved(null)
     try {
@@ -138,7 +161,13 @@ export default function InstagramContentStudioPage() {
             <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {([{id:'reel_storyboard',label:'Reels storyboard',detail:'9:16 · foto slaydlar'},{id:'story',label:'Stories',detail:'9:16 · bitta kreativ'},{id:'feed_portrait',label:'Feed',detail:'4:5 · portret'}] as const).map(item=><button key={item.id} onClick={()=>setFormat(item.id)} className={'rounded-xl border p-3 text-left '+(format===item.id?'border-fuchsia-500 bg-fuchsia-50':'border-slate-200')}><b className="block text-sm">{item.label}</b><span className="text-xs text-slate-500">{item.detail}</span></button>)}
             </div>
-            <p className="mt-3 text-xs text-slate-500">Reels storyboard — videoga aylantirish uchun kadrlar ketma-ketligi. Bu versiyada MP4 video render qilish hali mavjud emas; hozircha faqat storyboard va preview tayyorlanadi.</p>
+            <p className="mt-3 text-xs text-slate-500">Reels uchun tanlangan rasmlardan 1080×1920, H.264 MP4 video brauzerning WebCodecs imkoniyati orqali yaratiladi. Video faqat yuklab olinadi; Instagram’ga avtomatik joylanmaydi.</p>
+            {!useExistingVideo&&<div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={()=>void renderReel()} disabled={rendering||!selectedMedia.length} className="rounded-xl bg-fuchsia-700 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50">{rendering?`MP4 tayyorlanmoqda… ${renderProgress}%`:'Reels uchun MP4 yaratish'}</button>
+              {mp4Url&&<a href={mp4Url} download={'royalhouse-reel-'+listingId+'.mp4'} className="rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-bold text-emerald-800">MP4 videoni yuklab olish</a>}
+              {rendering&&<span className="text-xs text-slate-500">Brauzer oynasini yopmang.</span>}
+            </div>}
+            {useExistingVideo&&<p className="mt-3 text-xs text-slate-500">Tayyor videoobzor manbasi tanlangan. Rasmlardan yangi MP4 yaratish uchun yuqoridagi belgini olib tashlang.</p>}
           </div>
           {format==='reel_storyboard'&&<div className="rounded-2xl border bg-white p-5">
             <h2 className="font-black">2. Reels uchun manba videosi</h2>
