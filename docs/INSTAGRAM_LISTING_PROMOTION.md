@@ -245,3 +245,8 @@ The Draft branch now also contains:
 5. Click/Payme callbacks: Static regression tests are added. Real tests still require Click test merchant credentials and Payme sandbox merchant credentials. Exercise signed successful, rejected, duplicate/replayed and amount-mismatch callbacks; confirm one paid order and one campaign queue entry. Never use Production credentials or real customer money for this test.
 
 No Production migration, merge, deployment, release-gate change, Meta live activation, or ad spend is performed by this work.
+
+
+### Meta app mode preflight
+
+The Meta Marketing API can reject ad creative creation while the RoyalHouse Ads app is in Development Mode, after earlier PAUSED campaign/ad-set objects may already have been created. The server therefore requires the Preview-only operator confirmation `META_APP_LIVE_CONFIRMED=true` before it creates any Meta campaign objects. Set this only after verifying that RoyalHouse Ads is actually Live in Meta for Developers. This confirmation does not enable delivery or spending: `META_ADS_LIVE_ENABLED`, `META_ADS_SCHEDULER_ENABLED`, and `META_ADS_BILLING_VERIFIED` remain separate closed release gates.
