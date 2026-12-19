@@ -43,3 +43,17 @@ test('missing campaign lifecycle migration is reported as a specific readiness b
   const page = readFileSync('app/admin/instagram-promotions/page.tsx', 'utf8')
   assert.match(page, /Ma’lumotlar bazasi migratsiyasi yetishmayapti/)
 })
+
+test('PAUSED test readiness does not depend on public sales being enabled', () => {
+  const pausedLine = route.split('\n').find(line => line.includes('readyForPausedPreparation:'))
+  const salesLine = route.split('\n').find(line => line.includes('readyForPublicSales:'))
+  assert.ok(pausedLine)
+  assert.ok(salesLine)
+  assert.doesNotMatch(pausedLine, /salesEnabled|allPackagesActive|allPackagesPresent/)
+  assert.match(pausedLine, /campaignSchemaReady/)
+  assert.match(salesLine, /salesEnabled/)
+  assert.match(salesLine, /allPackagesActive/)
+  const page = readFileSync('app/admin/instagram-promotions/page.tsx', 'utf8')
+  assert.match(page, /readyForPublicSales/)
+  assert.match(page, /PAUSED sinov reklamasini tayyorlash/)
+})
