@@ -51,3 +51,9 @@ test('real-estate listing campaigns declare the Housing Special Ad Category', ()
 test('campaign disables Meta ad set budget sharing explicitly', () => {
   assert.match(campaignHelper, /is_adset_budget_sharing_enabled:\s*false/)
 })
+
+
+test('v22+ Instagram ad creative uses instagram_user_id in object_story_spec', () => {
+  assert.match(campaignHelper, /instagram_user_id:\s*instagramActorId/)
+  assert.doesNotMatch(campaignHelper, /instagram_actor_id:/)
+})
