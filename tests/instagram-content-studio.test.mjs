@@ -1,0 +1,39 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const route = readFileSync('app/api/admin/instagram-content-studio/route.ts', 'utf8')
+const page = readFileSync('app/admin/instagram-studio/page.tsx', 'utf8')
+const migration = readFileSync('supabase/migrations/20261219150000_add_instagram_content_drafts.sql', 'utf8')
+
+test('Instagram content studio endpoints are restricted to super admins', () => {
+  assert.equal((route.match(/requireSuperAdmin\(\)/g)||[]).length, 2)
+})
+
+test('studio returns only signed or trusted Supabase listing media', () => {
+  assert.match(route, /createSignedUrl\(item\.storage_path, 900\)/)
+  assert.match(route, /url\.origin === origin/)
+  assert.match(route, /Cache-Control.*no-store/)
+})
+
+test('content draft validates format, text and selected media before moderation queue insert', () => {
+  assert.match(route, /INVALID_INSTAGRAM_DRAFT_INPUT/)
+  assert.match(route, /INVALID_INSTAGRAM_CREATIVE_FIELDS/)
+  assert.match(route, /status: 'pending_review'/)
+  assert.match(route, /instagram_content_drafts/)
+})
+
+test('studio exposes Reels storyboard, Story and Feed previews without claiming MP4 publishing', () => {
+  assert.match(page, /Reels storyboard/)
+  assert.match(page, /Feed/)
+  assert.match(page, /Stories/)
+  assert.match(page, /MP4 video render qilish/)
+  assert.match(page, /Instagram preview/)
+})
+
+test('draft table is additive and not accessible to anon or authenticated clients', () => {
+  assert.match(migration, /create table if not exists public\.instagram_content_drafts/)
+  assert.match(migration, /enable row level security/)
+  assert.match(migration, /revoke all .* from anon, authenticated/)
+  assert.match(migration, /grant select, insert, update .* to service_role/)
+})
