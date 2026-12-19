@@ -23,7 +23,7 @@ function configuredId(value: string | undefined, prefix?: string) {
   return prefix && id.startsWith(prefix) ? id.slice(prefix.length) : id
 }
 
-async function graphPost(path: string, token: string, fields: Record<string, string>) {
+async function graphPost(path: string, token: string, fields: Record<string, string>, step: string) {
   const body = new URLSearchParams({ ...fields, access_token: token })
   const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${path}`, {
     method: 'POST',
@@ -35,7 +35,8 @@ async function graphPost(path: string, token: string, fields: Record<string, str
   const payload = await response.json().catch(() => ({}))
   if (!response.ok || payload?.error || !payload?.id) {
     const error = payload?.error || {}
-    throw new Error(`META_${Number(error.code) || 'API'}: ${String(error.message || 'Meta API request failed').slice(0, 240)}`)
+    const details = [error.error_subcode ? `subcode=${error.error_subcode}` : '', error.error_user_title ? `title=${String(error.error_user_title).slice(0, 120)}` : '', error.error_user_msg ? `hint=${String(error.error_user_msg).slice(0, 240)}` : '', error.fbtrace_id ? `trace=${String(error.fbtrace_id).slice(0, 80)}` : ''].filter(Boolean).join('; ')
+    throw new Error(`META_${Number(error.code) || 'API'} [${step}]: ${String(error.message || 'Meta API request failed').slice(0, 240)}${details ? ` (${details})` : ''}`)
   }
   return String(payload.id)
 }
@@ -126,9 +127,10 @@ export async function preparePausedInstagramAd(
       name: `RoyalHouse ${label}`,
       objective: 'OUTCOME_TRAFFIC',
       status: 'PAUSED',
-      special_ad_categories: '[]',
+      special_ad_categories: JSON.stringify(['HOUSING']),
+      special_ad_category_country: JSON.stringify(['UZ']),
       buying_type: 'AUCTION',
-    })
+    }, 'campaign')
     await saveMetaId(db, campaign.id, 'meta_campaign_id', metaCampaignId, targetTable)
   }
 
@@ -143,13 +145,12 @@ export async function preparePausedInstagramAd(
       start_time: startsAt.toISOString(),
       end_time: endsAt.toISOString(),
       targeting: JSON.stringify({
-        age_min: 18,
         geo_locations: { countries: ['UZ'] },
         publisher_platforms: ['instagram'],
         instagram_positions: ['stream', 'story', 'reels'],
       }),
       status: 'PAUSED',
-    })
+    }, 'adset')
     await saveMetaId(db, campaign.id, 'meta_adset_id', metaAdsetId, targetTable)
   }
 
@@ -173,7 +174,7 @@ export async function preparePausedInstagramAd(
           call_to_action: { type: 'LEARN_MORE', value: { link: listingUrl } },
         },
       }),
-    })
+    }, 'creative')
     await saveMetaId(db, campaign.id, 'meta_creative_id', metaCreativeId, targetTable)
   }
 
@@ -183,7 +184,7 @@ export async function preparePausedInstagramAd(
       adset_id: metaAdsetId,
       creative: JSON.stringify({ creative_id: metaCreativeId }),
       status: 'PAUSED',
-    })
+    }, 'ad')
     await saveMetaId(db, campaign.id, 'meta_ad_id', metaAdId, targetTable)
   }
 
