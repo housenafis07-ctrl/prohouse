@@ -1,0 +1,94 @@
+import { NextResponse } from 'next/server'
+import { requireSuperAdmin, serviceClient } from '@/utils/admin/auth'
+
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const FORMATS = new Set(['reel_storyboard', 'feed_portrait', 'story'])
+
+export async function GET(request: Request) {
+  const { admin, error } = await requireSuperAdmin()
+  if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
+
+  const listingId = new URL(request.url).searchParams.get('listingId')?.trim() || ''
+  if (!UUID.test(listingId)) return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
+
+  const db = serviceClient()
+  const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
+    db.from('listings').select('id,title,title_ru,status,price,currency,city,district,primary_image_url').eq('id', listingId).maybeSingle(),
+    db.from('listing_images').select('storage_path,image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(12),
+  ])
+  if (listingError || imagesError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
+  if (!listing) return NextResponse.json({ error: 'LISTING_NOT_FOUND' }, { status: 404 })
+
+  const media = await Promise.all((images || []).map(async (item, index) => {
+    if (item.storage_path) {
+      const { data, error: signError } = await db.storage.from('listing-images').createSignedUrl(item.storage_path, 900)
+      return !signError && data?.signedUrl ? { id: String(index), url: data.signedUrl, source: 'listing_storage' } : null
+    }
+    const raw = String(item.image_url || '')
+    try {
+      const url = new URL(raw)
+      const origin = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : ''
+      return url.protocol === 'https:' && origin && url.origin === origin ? { id: String(index), url: raw, source: 'trusted_storage_url' } : null
+    } catch { return null }
+  }))
+  const validMedia = media.filter(Boolean) as Array<{id:string;url:string;source:string}>
+  if (!validMedia.length && listing.primary_image_url) {
+    try {
+      const url = new URL(listing.primary_image_url)
+      const origin = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : ''
+      if (url.protocol === 'https:' && origin && url.origin === origin) validMedia.push({ id: 'primary', url: url.toString(), source: 'trusted_primary_image' })
+    } catch { /* invalid primary image is omitted */ }
+  }
+
+  return NextResponse.json({
+    listing: {
+      id: listing.id, title: listing.title, titleRu: listing.title_ru, status: listing.status,
+      price: listing.price, currency: listing.currency, city: listing.city, district: listing.district,
+    },
+    media: validMedia,
+    mediaExpiresInSeconds: 900,
+  }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
+}
+
+export async function POST(request: Request) {
+  const { admin, error } = await requireSuperAdmin()
+  if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
+
+  const body = await request.json().catch(() => ({}))
+  const listingId = String(body?.listingId || '').trim()
+  const format = String(body?.format || '')
+  const mediaKind = String(body?.mediaKind || 'photo_slideshow')
+  const headline = String(body?.headline || '').trim()
+  const caption = String(body?.caption || '').trim()
+  const cta = String(body?.cta || 'Batafsil').trim()
+  const selectedMedia = Array.isArray(body?.selectedMedia) ? body.selectedMedia.map(String).slice(0, 12) : []
+  if (!UUID.test(listingId) || !FORMATS.has(format) || !['photo_slideshow','single_image','video'].includes(mediaKind)) {
+    return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_INPUT' }, { status: 400 })
+  }
+  if (!headline || headline.length > 90 || caption.length > 2200 || cta.length > 32 || !selectedMedia.length || selectedMedia.some(id => id.length > 80)) {
+    return NextResponse.json({ error: 'INVALID_INSTAGRAM_CREATIVE_FIELDS' }, { status: 400 })
+  }
+
+  const db = serviceClient()
+  const { data: listing, error: listingError } = await db.from('listings').select('id,status').eq('id', listingId).maybeSingle()
+  if (listingError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
+  if (!listing || listing.status !== 'active') return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ACTIVE' }, { status: 409 })
+
+  const { data: draft, error: insertError } = await db.from('instagram_content_drafts').insert({
+    listing_id: listingId,
+    created_by: admin.id,
+    status: 'pending_review',
+    format,
+    media_kind: mediaKind,
+    selected_media: selectedMedia,
+    creative: { headline, caption, cta, version: 1 },
+  }).select('id,status,created_at').single()
+  if (insertError || !draft) {
+    console.error('[instagram-content-studio] draft save failed', { code: insertError?.code })
+    return NextResponse.json({ error: 'INSTAGRAM_DRAFT_SAVE_FAILED' }, { status: 500 })
+  }
+  return NextResponse.json({ ok: true, draft }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
+}
