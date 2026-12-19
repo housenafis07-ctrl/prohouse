@@ -250,3 +250,15 @@ No Production migration, merge, deployment, release-gate change, Meta live activ
 ### Meta app mode preflight
 
 The Meta Marketing API can reject ad creative creation while the RoyalHouse Ads app is in Development Mode, after earlier PAUSED campaign/ad-set objects may already have been created. The server therefore requires the Preview-only operator confirmation `META_APP_LIVE_CONFIRMED=true` before it creates any Meta campaign objects. Set this only after verifying that RoyalHouse Ads is actually Live in Meta for Developers. This confirmation does not enable delivery or spending: `META_ADS_LIVE_ENABLED`, `META_ADS_SCHEDULER_ENABLED`, and `META_ADS_BILLING_VERIFIED` remain separate closed release gates.
+
+
+## 13. Reels MP4 export — Preview implementation
+
+The admin Instagram Content Studio now includes browser-side Reels MP4 rendering:
+- Uses WebCodecs with H.264/AVC encoding and MP4 muxing.
+- Renders portrait 1080×1920 output at 24 fps, 2.5 seconds per selected listing photo, up to eight photos.
+- Overlays the RoyalHouse label, listing headline, district/city and CTA.
+- Exports a local downloadable `.mp4` file from the Preview admin screen.
+- Uses the trusted, short-lived signed listing-image URLs already returned by the super-admin studio endpoint.
+
+This is an export-only step. It does not upload the rendered MP4 to Supabase, persist it as a moderation asset, publish to Instagram, create a Meta ad, or spend budget. Those steps remain separate and must be implemented/tested before the content can be approved for publication. Browsers without WebCodecs/H.264 support show an explicit export error; use a current desktop Chrome/Edge build for the first operator test.
