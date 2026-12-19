@@ -8,6 +8,17 @@ export const revalidate = 0
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FORMATS = new Set(['reel_storyboard', 'feed_portrait', 'story'])
 
+function draftSchemaUnavailable(error: { code?: string } | null | undefined) {
+  return error?.code === 'PGRST205' || error?.code === 'PGRST204'
+}
+
+function draftSchemaUnavailableResponse() {
+  return NextResponse.json({
+    error: 'INSTAGRAM_DRAFT_SCHEMA_NOT_READY',
+    message: 'instagram_content_drafts jadvali Preview test bazasida mavjud emas. Tegishli test bazasiga migratsiyani qo‘llang; Production bazasiga avtomatik migratsiya bajarilmaydi.',
+  }, { status: 503, headers: { 'Cache-Control': 'no-store' } })
+}
+
 export async function GET(request: Request) {
   const { admin, error } = await requireSuperAdmin()
   const databaseSafetyError = getPreviewDatabaseSafetyError()
@@ -20,6 +31,7 @@ export async function GET(request: Request) {
     const { data: drafts, error: draftsError } = await db.from('instagram_content_drafts')
       .select('id,listing_id,status,format,media_kind,creative,admin_note,created_at,reviewed_at')
       .order('created_at', { ascending: false }).limit(50)
+    if (draftSchemaUnavailable(draftsError)) return draftSchemaUnavailableResponse()
     if (draftsError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_QUEUE_LOOKUP_FAILED' }, { status: 500 })
     const ids = [...new Set((drafts || []).map(item => item.listing_id))]
     const { data: listings, error: listingsError } = ids.length
@@ -136,6 +148,7 @@ export async function POST(request: Request) {
     creative: { headline, caption, cta, version: 1 },
   }).select('id,status,created_at').single()
   if (insertError || !draft) {
+    if (draftSchemaUnavailable(insertError)) return draftSchemaUnavailableResponse()
     console.error('[instagram-content-studio] draft save failed', { code: insertError?.code })
     return NextResponse.json({ error: 'INSTAGRAM_DRAFT_SAVE_FAILED' }, { status: 500 })
   }
@@ -159,6 +172,7 @@ export async function PATCH(request: Request) {
     .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', draftId).eq('status', 'pending_review')
     .select('id,status,reviewed_at').maybeSingle()
+  if (draftSchemaUnavailable(updateError)) return draftSchemaUnavailableResponse()
   if (updateError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_REVIEW_FAILED' }, { status: 500 })
   if (!data) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_PENDING_REVIEW' }, { status: 409 })
   return NextResponse.json({ ok: true, draft: data }, { headers: { 'Cache-Control': 'no-store' } })
