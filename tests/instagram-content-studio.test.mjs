@@ -49,3 +49,12 @@ test('draft cannot reference media outside the selected RoyalHouse listing', () 
   assert.match(route, /INSTAGRAM_MEDIA_NOT_IN_LISTING/)
   assert.match(route, /validIds\.has\(id\)/)
 })
+
+test('studio exposes a persistent moderation queue with approve, changes and reject actions', () => {
+  assert.match(route, /INSTAGRAM_DRAFT_QUEUE_LOOKUP_FAILED/)
+  assert.match(route, /select\('id,listing_id,status,format,media_kind,creative,admin_note,created_at,reviewed_at'\)/)
+  assert.match(page, /Kontent moderatsiyasi/)
+  assert.match(page, /reviewQueueDraft\(draft\.id,'approve'\)/)
+  assert.match(page, /reviewQueueDraft\(draft\.id,'request_changes'\)/)
+  assert.match(page, /reviewQueueDraft\(draft\.id,'reject'\)/)
+})
