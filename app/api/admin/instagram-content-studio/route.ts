@@ -106,15 +106,20 @@ export async function POST(request: Request) {
   }
 
   const db = serviceClient()
-  const [{ data: listing, error: listingError }, { data: listingImages, error: mediaError }] = await Promise.all([
+  const [{ data: listing, error: listingError }, { data: listingImages, error: mediaError }, { data: readyVideos, error: videoError }] = await Promise.all([
     db.from('listings').select('id,status,primary_image_url').eq('id', listingId).maybeSingle(),
     db.from('listing_images').select('storage_path,image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(12),
+    db.from('listing_media').select('id').eq('listing_id', listingId).eq('media_type', 'video').eq('status', 'ready').limit(1),
   ])
-  if (listingError || mediaError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
+  if (listingError || mediaError || videoError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
   if (!listing || listing.status !== 'active') return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ACTIVE' }, { status: 409 })
   const validIds = new Set((listingImages || []).map((_, index) => String(index)))
   if (!listingImages?.length && listing.primary_image_url) validIds.add('primary')
-  if (selectedMedia.some(id => !validIds.has(id))) return NextResponse.json({ error: 'INSTAGRAM_MEDIA_NOT_IN_LISTING' }, { status: 400 })
+  const selectedVideoId = selectedMedia.find(id => id.startsWith('video:'))?.slice(6)
+  const videoIsValid = Boolean(selectedVideoId && readyVideos?.some(item => item.id === selectedVideoId))
+  if (mediaKind === 'video' ? !videoIsValid || selectedMedia.length !== 1 : selectedMedia.some(id => !validIds.has(id))) {
+    return NextResponse.json({ error: 'INSTAGRAM_MEDIA_NOT_IN_LISTING' }, { status: 400 })
+  }
 
   const { data: draft, error: insertError } = await db.from('instagram_content_drafts').insert({
     listing_id: listingId,
