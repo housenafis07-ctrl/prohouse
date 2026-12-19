@@ -22,6 +22,8 @@ test('listing preflight is read-only and reports package, pricing and existing c
   assert.match(route, /instagram_listing_1d/)
   assert.match(route, /existingCampaigns/)
   assert.match(route, /readyForPausedPreparation/)
+  assert.match(route, /allPackagesActive/)
+  assert.match(route, /checks\.salesEnabled/)
   assert.match(route, /Does not create Meta objects/)
 })
 
