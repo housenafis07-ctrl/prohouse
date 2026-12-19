@@ -37,3 +37,15 @@ test('draft table is additive and not accessible to anon or authenticated client
   assert.match(migration, /revoke all .* from anon, authenticated/)
   assert.match(migration, /grant select, insert, update .* to service_role/)
 })
+
+test('admin moderation requires a pending draft and records reviewer decision', () => {
+  assert.match(route, /export async function PATCH/)
+  assert.match(route, /request_changes/)
+  assert.match(route, /reviewed_by: admin\.id/)
+  assert.match(route, /eq\('status', 'pending_review'\)/)
+  assert.match(page, /Admin sifatida kontentni tasdiqlash/)
+})
+test('draft cannot reference media outside the selected RoyalHouse listing', () => {
+  assert.match(route, /INSTAGRAM_MEDIA_NOT_IN_LISTING/)
+  assert.match(route, /validIds\.has\(id\)/)
+})
