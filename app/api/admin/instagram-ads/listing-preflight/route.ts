@@ -55,6 +55,7 @@ export async function GET(request: Request) {
     salesEnabled: Boolean(pricing?.sales_enabled),
     metaBudgetAtLeastMinimum: Number(pricing?.daily_budget_usd || 0) >= 2.5,
     allPackagesPresent: required.every(code => (products || []).some(product => product.code === code)),
+    allPackagesActive: required.every(code => (products || []).some(product => product.code === code && product.active)),
   }
   return NextResponse.json({
     checkedAt: new Date().toISOString(),
@@ -63,7 +64,7 @@ export async function GET(request: Request) {
     pricing: { dailyBudgetUsd: pricing?.daily_budget_usd ?? null, salesEnabled: Boolean(pricing?.sales_enabled), packages: products || [] },
     existingCampaigns: (existing || []).map(item => ({ id: item.id, status: item.status, hasMetaAd: Boolean(item.meta_ad_id) })),
     checks,
-    readyForPausedPreparation: checks.listingActive && checks.imageReady && checks.pricingConfigured && checks.metaBudgetAtLeastMinimum && checks.allPackagesPresent,
+    readyForPausedPreparation: checks.listingActive && checks.imageReady && checks.pricingConfigured && checks.salesEnabled && checks.metaBudgetAtLeastMinimum && checks.allPackagesPresent && checks.allPackagesActive,
     note: 'Read-only check only. Does not create Meta objects, change pricing, activate sales, or spend money.',
   }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
 }
