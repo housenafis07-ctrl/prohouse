@@ -27,7 +27,7 @@ test('studio exposes Reels storyboard, Story and Feed previews without claiming 
   assert.match(page, /Reels storyboard/)
   assert.match(page, /Feed/)
   assert.match(page, /Stories/)
-  assert.match(page, /MP4 video render qilish/)
+  assert.match(page, /Reels uchun MP4 yaratish/)
   assert.match(page, /Instagram preview/)
 })
 
@@ -72,4 +72,14 @@ test('video source selected for a draft must be a ready video belonging to the s
   assert.match(route, /selectedVideoId/)
   assert.match(route, /readyVideos\?\.some\(item => item\.id === selectedVideoId\)/)
   assert.match(route, /mediaKind === 'video' \? !videoIsValid/)
+})
+
+test('Reels MP4 renderer creates H.264 MP4 locally and never publishes to Instagram', () => {
+  const renderer = readFileSync('lib/meta/instagram-reel-renderer.ts', 'utf8')
+  assert.match(renderer, /VideoEncoder/)
+  assert.match(renderer, /codec: 'avc'/)
+  assert.match(renderer, /avc1\.42001f/)
+  assert.match(renderer, /video\/mp4/)
+  assert.match(page, /MP4 videoni yuklab olish/)
+  assert.match(page, /Instagram’ga avtomatik joylanmaydi/)
 })
