@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 type Listing = { id:string; title:string|null; titleRu?:string|null; status:string; price:number|string|null; currency:string|null; city:string|null; district:string|null }
 type Media = { id:string; url:string; source:string }
-type StudioData = { listing:Listing; media:Media[]; mediaExpiresInSeconds:number }
+type StudioData = { listing:Listing; media:Media[]; video:{id:string;url:string;thumbnailUrl:string|null;durationSeconds:number|null;provider:string}|null; mediaExpiresInSeconds:number }
 type Format = 'reel_storyboard'|'feed_portrait'|'story'
 
 const TEST_LISTING_ID = '9288622c-26c8-4e84-9aaa-597b7aeb88a8'
@@ -15,6 +15,7 @@ export default function InstagramContentStudioPage() {
   const [data,setData] = useState<StudioData|null>(null)
   const [format,setFormat] = useState<Format>('reel_storyboard')
   const [selected,setSelected] = useState<string[]>([])
+  const [useExistingVideo,setUseExistingVideo] = useState(false)
   const [headline,setHeadline] = useState('')
   const [caption,setCaption] = useState('')
   const [cta,setCta] = useState('Batafsil')
@@ -38,6 +39,7 @@ export default function InstagramContentStudioPage() {
       if(!response.ok) throw new Error(result.error||'E’lon ma’lumotlari olinmadi')
       const next=result as StudioData
       setData(next)
+      setUseExistingVideo(Boolean(next.video))
       const first=next.media[0]
       setSelected(first?[first.id]:[])
       const title=next.listing.title||'Ko‘chmas mulk'
@@ -94,8 +96,8 @@ export default function InstagramContentStudioPage() {
     setSaving(true);setError('');setSaved(null)
     try {
       const response=await fetch('/api/admin/instagram-content-studio',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        listingId,format,mediaKind:format==='reel_storyboard'?'photo_slideshow':'single_image',
-        selectedMedia:selected,headline,caption,cta
+        listingId,format,mediaKind:format==='reel_storyboard'?(useExistingVideo?'video':'photo_slideshow'):'single_image',
+        selectedMedia:format==='reel_storyboard'&&useExistingVideo&&data?.video?['video:'+data.video.id]:selected,headline,caption,cta
       })})
       const result=await response.json().catch(()=>({}))
       if(!response.ok) throw new Error(result.error||'Qoralama saqlanmadi')
@@ -112,7 +114,7 @@ export default function InstagramContentStudioPage() {
     </div></header>
     <div className="mx-auto max-w-7xl px-4 py-7">
       <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
-        <b>Kontent qoralamasi rejimi.</b> Bu sahifa hozircha tayyor dizaynni ko‘rsatadi va moderatsiyaga yuboradi. MP4 video render qilish yoki Instagram’ga nashr etish hali bajarilmaydi. Hech qanday reklama yoki xarajat yaratilmaydi.
+        <b>Kontent tayyorlash va moderatsiya.</b> Reels uchun avval e’londagi tayyor videoobzor ishlatiladi. Video bo‘lmasa, tanlangan rasmlardan slayd-video tayyorlanadi. Bu modul Instagram’ga nashr qilmaydi va reklama xarajati yaratmaydi.
       </div>
       <section className="mb-5 flex flex-wrap items-end gap-3 rounded-2xl border bg-white p-4">
         <label className="min-w-[280px] flex-1 text-sm font-semibold">RoyalHouse e’lon ID
@@ -138,8 +140,15 @@ export default function InstagramContentStudioPage() {
             </div>
             <p className="mt-3 text-xs text-slate-500">Reels storyboard — videoga aylantirish uchun kadrlar ketma-ketligi. Bu bosqichda hali MP4 fayl hosil qilinmaydi.</p>
           </div>
+          {format==='reel_storyboard'&&<div className="rounded-2xl border bg-white p-5">
+            <h2 className="font-black">2. Reels uchun manba videosi</h2>
+            {data?.video?<div className="mt-3 grid gap-4 sm:grid-cols-[180px_1fr]">
+              <video src={data.video.url} poster={data.video.thumbnailUrl||undefined} controls playsInline className="aspect-[9/16] w-full rounded-xl bg-black object-contain" />
+              <div className="space-y-2 text-sm"><p className="font-bold text-emerald-700">E’londa tayyor videoobzor topildi</p><p className="text-slate-600">Tayyor videoobzor asosiy manba sifatida tanlandi.</p><label className="flex items-center gap-2 rounded-lg border p-3"><input type="checkbox" checked={useExistingVideo} onChange={e=>setUseExistingVideo(e.target.checked)} /><span className="font-semibold">Tayyor videoobzordan foydalanish</span></label><p className="text-xs text-slate-500">Belgini olib tashlasangiz, rasmlardan slayd-video yo‘li tanlanadi.</p></div>
+            </div>:<div className="mt-3 rounded-xl bg-slate-50 p-4"><p className="font-semibold">Tayyor videoobzor topilmadi.</p><p className="mt-1 text-sm text-slate-600">Quyidagi rasmlardan 9:16 slayd-video tayyorlash tanlanadi.</p></div>}
+          </div>}
           <div className="rounded-2xl border bg-white p-5">
-            <h2 className="font-black">2. E’lon rasmlarini tanlang</h2>
+            <h2 className="font-black">{format==='reel_storyboard'?'3. Slayd-video va muqova rasmlari':'2. E’lon rasmlarini tanlang'}</h2>
             <p className="mt-1 text-xs text-slate-500">8 tagacha rasm tanlash mumkin. Birinchi tanlangan rasm preview muqovasi bo‘ladi.</p>
             <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {data?.media.map(item=><button type="button" key={item.id} onClick={()=>toggleMedia(item.id)} className={'overflow-hidden rounded-xl border-2 text-left '+(selected.includes(item.id)?'border-fuchsia-600':'border-slate-200')}>
@@ -150,7 +159,7 @@ export default function InstagramContentStudioPage() {
             {!data?.media.length&&<p className="mt-3 text-sm text-amber-700">Ishonchli Supabase storage manzilida rasm topilmadi.</p>}
           </div>
           <div className="rounded-2xl border bg-white p-5">
-            <h2 className="font-black">3. Matn va dizayn</h2>
+            <h2 className="font-black">4. Matn va dizayn</h2>
             <label className="mt-3 block text-sm font-semibold">Rasm/Reels sarlavhasi
               <input value={headline} maxLength={90} onChange={e=>setHeadline(e.target.value)} className="mt-1 w-full rounded-lg border px-3 py-2" />
               <span className="text-xs text-slate-400">{headline.length}/90</span>
@@ -165,14 +174,14 @@ export default function InstagramContentStudioPage() {
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-white p-5">
             <p className="max-w-xl text-xs text-slate-500">Saqlash reklama yaratmaydi. Qoralama admin moderatsiyasiga yuboriladi; tasdiqlash alohida amalga oshiriladi.</p>
-            <button onClick={()=>void saveDraft()} disabled={saving||!selected.length||!headline.trim()} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{saving?'Saqlanmoqda…':'Qoralamani moderatsiyaga yuborish'}</button>
+            <button onClick={()=>void saveDraft()} disabled={saving||(!useExistingVideo&&!selected.length)||!headline.trim()} className="rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{saving?'Saqlanmoqda…':'Qoralamani moderatsiyaga yuborish'}</button>
           </div>
         </section>
         <aside className="h-fit rounded-2xl border bg-white p-5">
-          <h2 className="font-black">4. Instagram preview</h2>
+          <h2 className="font-black">5. Instagram preview</h2>
           <p className="mt-1 text-xs text-slate-500">{format==='feed_portrait'?'Feed 4:5':format==='story'?'Stories 9:16':'Reels 9:16 storyboard'} · birinchi tanlangan rasm muqova</p>
           <div className={'relative mx-auto mt-4 w-full max-w-[280px] overflow-hidden rounded-2xl bg-slate-900 text-white '+ratioClass}>
-            {selectedMedia[0]&&<img src={selectedMedia[0].url} alt="Kreativ preview" className="absolute inset-0 h-full w-full object-cover" />}
+            {format==='reel_storyboard'&&useExistingVideo&&data?.video?<video src={data.video.url} poster={data.video.thumbnailUrl||undefined} muted playsInline controls className="absolute inset-0 h-full w-full object-cover" />:selectedMedia[0]&&<img src={selectedMedia[0].url} alt="Kreativ preview" className="absolute inset-0 h-full w-full object-cover" />}
             <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/10 to-black/20" />
             <div className="absolute left-4 right-4 top-4"><span className="rounded bg-white/90 px-2 py-1 text-[10px] font-black tracking-widest text-slate-900">ROYALHOUSE</span></div>
             <div className="absolute bottom-5 left-4 right-4">
