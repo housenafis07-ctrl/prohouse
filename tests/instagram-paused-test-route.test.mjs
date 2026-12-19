@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 const route = readFileSync('app/api/admin/instagram-ads/paused-test/route.ts', 'utf8')
 const campaignHelper = readFileSync('lib/meta/instagram-campaigns.ts', 'utf8')
-const migration = readFileSync('supabase/migrations/20261219135500_add_instagram_paused_test_runs.sql', 'utf8')
+const migration = readFileSync('supabase/migrations/20261219135416_add_instagram_paused_test_runs.sql', 'utf8')
 
 test('manual PAUSED test is superadmin-only, listing-scoped, and requires Meta permissions', () => {
   assert.match(route, /requireSuperAdmin\(\)/)
