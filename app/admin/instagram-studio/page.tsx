@@ -55,6 +55,8 @@ export default function InstagramContentStudioPage() {
       const response=await fetch('/api/admin/instagram-content-studio',{cache:'no-store'})
       const result=await response.json().catch(()=>({}))
       if(response.ok) setDrafts(result.drafts||[])
+    } catch(e) {
+      setError(e instanceof Error?e.message:'Moderatsiya navbati yuklanmadi')
     } finally { setQueueLoading(false) }
   }
 
