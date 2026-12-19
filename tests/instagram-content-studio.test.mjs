@@ -7,7 +7,7 @@ const page = readFileSync('app/admin/instagram-studio/page.tsx', 'utf8')
 const migration = readFileSync('supabase/migrations/20261219150000_add_instagram_content_drafts.sql', 'utf8')
 
 test('Instagram content studio endpoints are restricted to super admins', () => {
-  assert.equal((route.match(/requireSuperAdmin\(\)/g)||[]).length, 2)
+  assert.equal((route.match(/requireSuperAdmin\(\)/g)||[]).length, 3)
 })
 
 test('studio returns only signed or trusted Supabase listing media', () => {
