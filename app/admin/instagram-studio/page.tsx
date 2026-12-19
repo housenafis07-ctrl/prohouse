@@ -22,6 +22,7 @@ export default function InstagramContentStudioPage() {
   const [saving,setSaving] = useState(false)
   const [error,setError] = useState('')
   const [saved,setSaved] = useState<{id:string;status:string}|null>(null)
+  const [reviewing,setReviewing] = useState(false)
 
   const selectedMedia = useMemo(()=>data?.media.filter(item=>selected.includes(item.id))||[],[data,selected])
   const listing = data?.listing
@@ -50,6 +51,18 @@ export default function InstagramContentStudioPage() {
 
   function toggleMedia(id:string) {
     setSelected(current=>current.includes(id)?current.filter(x=>x!==id):[...current,id].slice(0,8))
+  }
+
+  async function approveDraft() {
+    if(!saved?.id) return
+    setReviewing(true);setError('')
+    try {
+      const response=await fetch('/api/admin/instagram-content-studio',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId:saved.id,action:'approve'})})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok) throw new Error(result.error||'Admin tasdig‘i saqlanmadi')
+      setSaved(result.draft)
+    } catch(e) { setError(e instanceof Error?e.message:'Xatolik') }
+    finally { setReviewing(false) }
   }
 
   async function saveDraft() {
@@ -82,7 +95,7 @@ export default function InstagramContentStudioPage() {
         <button onClick={()=>void loadListing()} disabled={loading} className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading?'Yuklanmoqda…':'E’lonni yuklash'}</button>
       </section>
       {error&&<p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-      {saved&&<p className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">Qoralama moderatsiyaga yuborildi: {saved.id} · {saved.status}</p>}
+      {saved&&<div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"><p className="font-semibold">Qoralama: {saved.id} · {saved.status}</p>{saved.status==='pending_review'&&<button onClick={()=>void approveDraft()} disabled={reviewing} className="mt-2 rounded-lg bg-emerald-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{reviewing?'Tasdiqlanmoqda…':'Admin sifatida kontentni tasdiqlash'}</button>}{saved.status==='approved'&&<p className="mt-1 text-xs">Kontent admin tomonidan tasdiqlandi. Bu hali Instagram’ga nashr etmaydi va reklama yaratmaydi.</p>}</div>}
       {listing&&<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
         <section className="space-y-5">
           <div className="rounded-2xl border bg-white p-5">
