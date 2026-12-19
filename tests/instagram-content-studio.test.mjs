@@ -41,7 +41,7 @@ test('draft table is additive and not accessible to anon or authenticated client
 test('admin moderation requires a pending draft and records reviewer decision', () => {
   assert.match(route, /export async function PATCH/)
   assert.match(route, /request_changes/)
-  assert.match(route, /reviewed_by: admin\.id/)
+  assert.match(route, /reviewed_by: admin\.user\.id/)
   assert.match(route, /eq\('status', 'pending_review'\)/)
   assert.match(page, /Admin sifatida kontentni tasdiqlash/)
 })
