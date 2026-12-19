@@ -42,25 +42,6 @@ async function graphPost(path: string, token: string, fields: Record<string, str
 }
 
 
-async function graphUploadImage(adAccountId: string, token: string, imageUrl: string) {
-  const body = new URLSearchParams({ url: imageUrl, access_token: token })
-  const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/act_${adAccountId}/adimages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-    cache: 'no-store',
-    signal: AbortSignal.timeout(20_000),
-  })
-  const payload = await response.json().catch(() => ({}))
-  const error = payload?.error || {}
-  const image = payload?.images && Object.values(payload.images).find((entry: any) => typeof entry?.hash === 'string')
-  if (!response.ok || error.message || !image?.hash) {
-    const details = [error.error_subcode ? `subcode=${error.error_subcode}` : '', error.fbtrace_id ? `trace=${String(error.fbtrace_id).slice(0, 80)}` : ''].filter(Boolean).join('; ')
-    throw new Error(`META_${Number(error.code) || 'API'} [image_upload]: ${String(error.message || 'Meta did not return an ad image hash').slice(0, 240)}${details ? ` (${details})` : ''}`)
-  }
-  return String(image.hash)
-}
-
 async function saveMetaId(db: Db, campaignId: string, column: string, value: string, table: 'instagram_ad_campaigns' | 'instagram_ad_test_runs') {
   const allowed = new Set(['meta_campaign_id','meta_adset_id','meta_creative_id','meta_ad_id'])
   if (!allowed.has(column)) throw new Error('INVALID_META_ID_FIELD')
@@ -183,7 +164,6 @@ export async function preparePausedInstagramAd(
   ].filter(Boolean).join(' · ')
 
   if (!metaCreativeId) {
-    const imageHash = await graphUploadImage(adAccountId, token, imageUrl)
     metaCreativeId = await graphPost(`act_${adAccountId}/adcreatives`, token, {
       name: `RoyalHouse ${label} Creative`,
       object_story_spec: JSON.stringify({
@@ -191,7 +171,7 @@ export async function preparePausedInstagramAd(
         instagram_user_id: instagramActorId,
         link_data: {
           link: listingUrl,
-          image_hash: imageHash,
+          picture: imageUrl,
           message: description,
           call_to_action: { type: 'LEARN_MORE', value: { link: listingUrl } },
         },
