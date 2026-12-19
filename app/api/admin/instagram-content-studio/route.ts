@@ -29,11 +29,12 @@ export async function GET(request: Request) {
   }
   if (!UUID.test(listingId)) return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
 
-  const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
+  const [{ data: listing, error: listingError }, { data: images, error: imagesError }, { data: videos, error: videosError }] = await Promise.all([
     db.from('listings').select('id,title,title_ru,status,price,currency,city,district,primary_image_url').eq('id', listingId).maybeSingle(),
     db.from('listing_images').select('storage_path,image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(12),
+    db.from('listing_media').select('id,provider,status,processed_storage_path,playback_url,thumbnail_storage_path,duration_seconds,width,height,sort_order').eq('listing_id', listingId).eq('media_type', 'video').eq('status', 'ready').order('sort_order', { ascending: true }).limit(1),
   ])
-  if (listingError || imagesError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
+  if (listingError || imagesError || videosError) return NextResponse.json({ error: 'INSTAGRAM_STUDIO_LISTING_LOOKUP_FAILED' }, { status: 500 })
   if (!listing) return NextResponse.json({ error: 'LISTING_NOT_FOUND' }, { status: 404 })
 
   const media = await Promise.all((images || []).map(async (item, index) => {
@@ -49,6 +50,23 @@ export async function GET(request: Request) {
     } catch { return null }
   }))
   const validMedia = media.filter(Boolean) as Array<{id:string;url:string;source:string}>
+  let video: {id:string;url:string;thumbnailUrl:string|null;durationSeconds:number|null;provider:string}|null = null
+  const sourceVideo = videos?.[0]
+  if (sourceVideo?.provider === 'supabase' && sourceVideo.processed_storage_path) {
+    const { data: signed, error: videoSignError } = await db.storage.from('listing-videos').createSignedUrl(sourceVideo.processed_storage_path, 900)
+    if (!videoSignError && signed?.signedUrl) video = {
+      id: sourceVideo.id, url: signed.signedUrl, thumbnailUrl: sourceVideo.thumbnail_storage_path || null,
+      durationSeconds: sourceVideo.duration_seconds ? Number(sourceVideo.duration_seconds) : null, provider: 'supabase',
+    }
+  } else if (sourceVideo?.provider === 'cloudflare' && sourceVideo.processed_storage_path) {
+    const uid = sourceVideo.processed_storage_path
+    video = {
+      id: sourceVideo.id,
+      url: `https://videodelivery.net/${encodeURIComponent(uid)}/downloads/default.mp4`,
+      thumbnailUrl: sourceVideo.thumbnail_storage_path || `https://videodelivery.net/${encodeURIComponent(uid)}/thumbnails/thumbnail.jpg`,
+      durationSeconds: sourceVideo.duration_seconds ? Number(sourceVideo.duration_seconds) : null, provider: 'cloudflare',
+    }
+  }
   if (!validMedia.length && listing.primary_image_url) {
     try {
       const url = new URL(listing.primary_image_url)
@@ -63,6 +81,7 @@ export async function GET(request: Request) {
       price: listing.price, currency: listing.currency, city: listing.city, district: listing.district,
     },
     media: validMedia,
+    video,
     mediaExpiresInSeconds: 900,
   }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
 }
