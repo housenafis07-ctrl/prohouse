@@ -1,4 +1,4 @@
-\ir ../../supabase/migrations/20261212130000_add_instagram_ad_insights.sql
+\ir ../../supabase/migrations/20261219182000_add_instagram_ad_insights.sql
 
 do $$
 begin
