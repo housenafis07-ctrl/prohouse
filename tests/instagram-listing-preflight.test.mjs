@@ -24,3 +24,11 @@ test('listing preflight is read-only and reports package, pricing and existing c
   assert.match(route, /readyForPausedPreparation/)
   assert.match(route, /Does not create Meta objects/)
 })
+
+test('admin Preview exposes the selected listing preflight action and readiness result', () => {
+  const page = readFileSync('app/admin/instagram-promotions/page.tsx', 'utf8')
+  assert.match(page, /9288622c-26c8-4e84-9aaa-597b7aeb88a8/)
+  assert.match(page, /listing-preflight\?listingId=/)
+  assert.match(page, /E’lonni tekshirish/)
+  assert.match(page, /readyForPausedPreparation/)
+})
