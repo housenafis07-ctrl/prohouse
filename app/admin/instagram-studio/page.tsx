@@ -138,7 +138,7 @@ export default function InstagramContentStudioPage() {
             <div className="mt-3 grid gap-2 sm:grid-cols-3">
               {([{id:'reel_storyboard',label:'Reels storyboard',detail:'9:16 · foto slaydlar'},{id:'story',label:'Stories',detail:'9:16 · bitta kreativ'},{id:'feed_portrait',label:'Feed',detail:'4:5 · portret'}] as const).map(item=><button key={item.id} onClick={()=>setFormat(item.id)} className={'rounded-xl border p-3 text-left '+(format===item.id?'border-fuchsia-500 bg-fuchsia-50':'border-slate-200')}><b className="block text-sm">{item.label}</b><span className="text-xs text-slate-500">{item.detail}</span></button>)}
             </div>
-            <p className="mt-3 text-xs text-slate-500">Reels storyboard — videoga aylantirish uchun kadrlar ketma-ketligi. Bu bosqichda hali MP4 fayl hosil qilinmaydi.</p>
+            <p className="mt-3 text-xs text-slate-500">Reels storyboard — videoga aylantirish uchun kadrlar ketma-ketligi. Bu versiyada MP4 video render qilish hali mavjud emas; hozircha faqat storyboard va preview tayyorlanadi.</p>
           </div>
           {format==='reel_storyboard'&&<div className="rounded-2xl border bg-white p-5">
             <h2 className="font-black">2. Reels uchun manba videosi</h2>
