@@ -167,7 +167,7 @@ export async function preparePausedInstagramAd(
       name: `RoyalHouse ${label} Creative`,
       object_story_spec: JSON.stringify({
         page_id: pageId,
-        instagram_actor_id: instagramActorId,
+        instagram_user_id: instagramActorId,
         link_data: {
           link: listingUrl,
           image_url: imageUrl,
