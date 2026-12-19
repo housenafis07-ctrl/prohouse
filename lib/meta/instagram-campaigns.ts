@@ -40,17 +40,22 @@ async function graphPost(path: string, token: string, fields: Record<string, str
   return String(payload.id)
 }
 
-async function saveMetaId(db: Db, campaignId: string, column: string, value: string) {
+async function saveMetaId(db: Db, campaignId: string, column: string, value: string, table: 'instagram_ad_campaigns' | 'instagram_ad_test_runs') {
   const allowed = new Set(['meta_campaign_id','meta_adset_id','meta_creative_id','meta_ad_id'])
   if (!allowed.has(column)) throw new Error('INVALID_META_ID_FIELD')
-  const { error } = await db.from('instagram_ad_campaigns')
+  const { error } = await db.from(table)
     .update({ [column]: value, updated_at: new Date().toISOString() })
     .eq('id', campaignId)
   if (error) throw new Error('META_ID_PERSIST_FAILED')
 }
 
 /** Create every Meta object as PAUSED. This function never activates or spends. */
-export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
+export async function preparePausedInstagramAd(
+  db: Db,
+  campaign: Campaign,
+  options: { table?: 'instagram_ad_campaigns' | 'instagram_ad_test_runs'; allowSalesDisabled?: boolean } = {},
+) {
+  const targetTable = options.table || 'instagram_ad_campaigns'
   const token = process.env.META_SYSTEM_USER_ACCESS_TOKEN?.trim() || ''
   const adAccountId = configuredId(process.env.META_AD_ACCOUNT_ID, 'act_')
   const pageId = configuredId(process.env.META_PAGE_ID)
@@ -106,7 +111,7 @@ export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
 
   const { data: pricing, error: pricingError } = await db.from('instagram_promotion_pricing')
     .select('daily_budget_usd,sales_enabled').eq('id', true).maybeSingle()
-  if (pricingError || !pricing || !pricing.sales_enabled) throw new Error('INSTAGRAM_PROMOTION_SALES_DISABLED')
+  if (pricingError || !pricing || (!options.allowSalesDisabled && !pricing.sales_enabled)) throw new Error('INSTAGRAM_PROMOTION_SALES_DISABLED')
   const dailyBudgetCents = Math.round(Number(pricing.daily_budget_usd) * 100)
   if (!Number.isSafeInteger(dailyBudgetCents) || dailyBudgetCents < 250) throw new Error('INSTAGRAM_META_BUDGET_BELOW_MINIMUM')
 
@@ -124,7 +129,7 @@ export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
       special_ad_categories: '[]',
       buying_type: 'AUCTION',
     })
-    await saveMetaId(db, campaign.id, 'meta_campaign_id', metaCampaignId)
+    await saveMetaId(db, campaign.id, 'meta_campaign_id', metaCampaignId, targetTable)
   }
 
   if (!metaAdsetId) {
@@ -145,7 +150,7 @@ export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
       }),
       status: 'PAUSED',
     })
-    await saveMetaId(db, campaign.id, 'meta_adset_id', metaAdsetId)
+    await saveMetaId(db, campaign.id, 'meta_adset_id', metaAdsetId, targetTable)
   }
 
   const listingUrl = `https://royalhouse.uz/api/instagram/click/${encodeURIComponent(campaign.id)}`
@@ -169,7 +174,7 @@ export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
         },
       }),
     })
-    await saveMetaId(db, campaign.id, 'meta_creative_id', metaCreativeId)
+    await saveMetaId(db, campaign.id, 'meta_creative_id', metaCreativeId, targetTable)
   }
 
   if (!metaAdId) {
@@ -179,21 +184,24 @@ export async function preparePausedInstagramAd(db: Db, campaign: Campaign) {
       creative: JSON.stringify({ creative_id: metaCreativeId }),
       status: 'PAUSED',
     })
-    await saveMetaId(db, campaign.id, 'meta_ad_id', metaAdId)
+    await saveMetaId(db, campaign.id, 'meta_ad_id', metaAdId, targetTable)
   }
 
-  const { error: updateError } = await db.from('instagram_ad_campaigns')
-    .update({ status: 'scheduled', last_error: null, updated_at: new Date().toISOString() })
+  const finalStatus = targetTable === 'instagram_ad_test_runs' ? 'prepared_paused' : 'scheduled'
+  const { error: updateError } = await db.from(targetTable)
+    .update({ status: finalStatus, last_error: null, updated_at: new Date().toISOString() })
     .eq('id', campaign.id).eq('status', 'preparing')
   if (updateError) throw new Error('INSTAGRAM_CAMPAIGN_STATE_SAVE_FAILED')
 
-  await db.from('instagram_ad_campaign_events').insert({
-    campaign_id: campaign.id,
-    event_type: 'meta_objects_prepared_paused',
-    details: { meta_campaign_id: metaCampaignId, meta_adset_id: metaAdsetId, meta_creative_id: metaCreativeId, meta_ad_id: metaAdId },
-  })
+  if (targetTable === 'instagram_ad_campaigns') {
+    await db.from('instagram_ad_campaign_events').insert({
+      campaign_id: campaign.id,
+      event_type: 'meta_objects_prepared_paused',
+      details: { meta_campaign_id: metaCampaignId, meta_adset_id: metaAdsetId, meta_creative_id: metaCreativeId, meta_ad_id: metaAdId },
+    })
+  }
 
-  return { status: 'scheduled', metaAdId, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }
+  return { status: finalStatus, metaAdId, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }
 }
 
 export async function setMetaAdStatus(adId: string, status: 'ACTIVE' | 'PAUSED') {
