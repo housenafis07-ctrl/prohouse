@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const migration = readFileSync('supabase/migrations/20261212100000_add_instagram_campaign_lifecycle.sql', 'utf8')
+const migration = readFileSync('supabase/migrations/20261219181000_add_instagram_campaign_lifecycle.sql', 'utf8')
 const meta = readFileSync('lib/meta/instagram-campaigns.ts', 'utf8')
 const adminRoute = readFileSync('app/api/admin/instagram-promotions/[id]/route.ts', 'utf8')
 const cron = readFileSync('app/api/cron/instagram-campaigns/route.ts', 'utf8')
