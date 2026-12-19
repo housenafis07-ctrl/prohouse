@@ -58,3 +58,18 @@ test('studio exposes a persistent moderation queue with approve, changes and rej
   assert.match(page, /reviewQueueDraft\(draft\.id,'request_changes'\)/)
   assert.match(page, /reviewQueueDraft\(draft\.id,'reject'\)/)
 })
+
+test('Reels prefers a ready listing video and returns a short-lived or provider MP4 source', () => {
+  assert.match(route, /from\('listing_media'\)/)
+  assert.match(route, /eq\('status', 'ready'\)/)
+  assert.match(route, /createSignedUrl\(sourceVideo\.processed_storage_path, 900\)/)
+  assert.match(route, /downloads\/default\.mp4/)
+  assert.match(page, /setUseExistingVideo\(Boolean\(next\.video\)\)/)
+  assert.match(page, /mediaKind:format==='reel_storyboard'\?\(useExistingVideo\?'video':'photo_slideshow'\)/)
+})
+
+test('video source selected for a draft must be a ready video belonging to the same listing', () => {
+  assert.match(route, /selectedVideoId/)
+  assert.match(route, /readyVideos\?\.some\(item => item\.id === selectedVideoId\)/)
+  assert.match(route, /mediaKind === 'video' \? !videoIsValid/)
+})
