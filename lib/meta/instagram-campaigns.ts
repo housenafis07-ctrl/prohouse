@@ -129,6 +129,7 @@ export async function preparePausedInstagramAd(
       status: 'PAUSED',
       special_ad_categories: JSON.stringify(['HOUSING']),
       special_ad_category_country: JSON.stringify(['UZ']),
+      is_adset_budget_sharing_enabled: false,
       buying_type: 'AUCTION',
     }, 'campaign')
     await saveMetaId(db, campaign.id, 'meta_campaign_id', metaCampaignId, targetTable)
