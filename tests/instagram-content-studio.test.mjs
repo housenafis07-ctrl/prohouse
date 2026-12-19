@@ -83,3 +83,12 @@ test('Reels MP4 renderer creates H.264 MP4 locally and never publishes to Instag
   assert.match(page, /MP4 videoni yuklab olish/)
   assert.match(page, /Instagram’ga avtomatik joylanmaydi/)
 })
+
+test('missing draft migration returns an actionable schema-not-ready response instead of a generic save error', () => {
+  assert.match(route, /draftSchemaUnavailable\(insertError\)/)
+  assert.match(route, /draftSchemaUnavailable\(draftsError\)/)
+  assert.match(route, /draftSchemaUnavailable\(updateError\)/)
+  assert.match(route, /INSTAGRAM_DRAFT_SCHEMA_NOT_READY/)
+  assert.match(route, /status: 503/)
+  assert.match(route, /Production bazasiga avtomatik migratsiya bajarilmaydi/)
+})
