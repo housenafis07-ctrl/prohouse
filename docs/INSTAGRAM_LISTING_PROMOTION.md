@@ -262,3 +262,12 @@ The admin Instagram Content Studio now includes browser-side Reels MP4 rendering
 - Uses the trusted, short-lived signed listing-image URLs already returned by the super-admin studio endpoint.
 
 This is an export-only step. It does not upload the rendered MP4 to Supabase, persist it as a moderation asset, publish to Instagram, create a Meta ad, or spend budget. Those steps remain separate and must be implemented/tested before the content can be approved for publication. Browsers without WebCodecs/H.264 support show an explicit export error; use a current desktop Chrome/Edge build for the first operator test.
+
+
+## 14. Preview safety and missing-schema diagnostics
+
+- Vercel Preview must never use the Production Supabase project. The preview-database-safety guard returns HTTP 503 for Instagram Studio and PAUSED test endpoints when VERCEL_ENV=preview and the configured project ref is the Production project.
+- No automatic database migration runs in Vercel Preview or Production.
+- If a separately configured disposable test database is missing instagram_content_drafts, the Studio API returns INSTAGRAM_DRAFT_SCHEMA_NOT_READY (HTTP 503) with an operator action instead of the generic INSTAGRAM_DRAFT_SAVE_FAILED.
+- GitHub Actions applies the additive draft migration only to its disposable PostgreSQL service as part of the SQL migration test job. This does not validate Supabase Auth/Storage, Vercel environment variables, or a real Meta API call.
+- A real Preview persistence test remains blocked until a separate Supabase test project URL and service-role key are configured in Vercel Preview. Never copy Production credentials into Preview.
