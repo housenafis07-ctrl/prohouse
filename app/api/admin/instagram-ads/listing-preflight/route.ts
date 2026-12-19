@@ -98,7 +98,10 @@ export async function GET(request: Request) {
     },
     existingCampaigns: campaignSchemaReady ? (existing || []).map(item => ({ id: item.id, status: item.status, hasMetaAd: Boolean(item.meta_ad_id) })) : [],
     checks,
-    readyForPausedPreparation: checks.listingActive && checks.imageReady && checks.pricingConfigured && checks.salesEnabled && checks.metaBudgetAtLeastMinimum && checks.allPackagesPresent && checks.allPackagesActive && checks.campaignSchemaReady,
+    // A manual PAUSED Meta test is not a customer sale: keep commercial sales
+    // disabled until billing/scheduler/live release gates are separately approved.
+    readyForPausedPreparation: checks.listingActive && checks.imageReady && checks.pricingConfigured && checks.metaBudgetAtLeastMinimum && checks.campaignSchemaReady,
+    readyForPublicSales: checks.listingActive && checks.imageReady && checks.pricingConfigured && checks.salesEnabled && checks.metaBudgetAtLeastMinimum && checks.allPackagesPresent && checks.allPackagesActive && checks.campaignSchemaReady,
     note: 'Read-only check only. Does not create Meta objects, change pricing, activate sales, or spend money.',
   }, { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
 }
