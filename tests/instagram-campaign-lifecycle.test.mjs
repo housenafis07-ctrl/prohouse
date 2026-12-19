@@ -43,7 +43,7 @@ test('scheduler activates only due ads and pauses at end; errors are auditable',
   assert.match(cron, /setMetaCampaignDeliveryStatus\(/)
   assert.match(cron, /select\('meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id'\)/)
   assert.match(meta, /status === 'ACTIVE'[\s\S]*?campaign[\s\S]*?adset[\s\S]*?ad/)
-  assert.match(meta, /status === 'ACTIVE' \? \[[\s\S]*?campaign[\s\S]*?adset[\s\S]*?ad[\s\S]*?\] : \[[\s\S]*?ad[\s\S]*?adset[\s\S]*?campaign/)
+  assert.match(meta, /status === 'ACTIVE'\\s*\\?\\s*\\[[\\s\\S]*?campaign[\\s\\S]*?adset[\\s\\S]*?ad[\\s\\S]*?\\]\\s*:\\s*\\[[\\s\\S]*?ad[\\s\\S]*?adset[\\s\\S]*?campaign/)
   assert.match(cron, /meta_ad_paused_at_end/)
   assert.match(cron, /scheduler_action_retry/)
   assert.match(cron, /scheduler_action_exhausted/)
