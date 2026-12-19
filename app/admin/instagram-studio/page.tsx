@@ -30,6 +30,7 @@ export default function InstagramContentStudioPage() {
   const [mp4Url,setMp4Url] = useState('')
   const [rendering,setRendering] = useState(false)
   const [renderProgress,setRenderProgress] = useState(0)
+  const [localTestUrls,setLocalTestUrls] = useState<string[]>([])
 
   const selectedMedia = useMemo(()=>data?.media.filter(item=>selected.includes(item.id))||[],[data,selected])
   const listing = data?.listing
@@ -114,6 +115,27 @@ export default function InstagramContentStudioPage() {
   }
 
   useEffect(()=>()=>{if(mp4Url)URL.revokeObjectURL(mp4Url)},[mp4Url])
+  function loadLocalTestImages(files: FileList | null) {
+    if (!files?.length) return
+    const images = Array.from(files).filter(file => file.type.startsWith('image/')).slice(0, 8)
+    if (!images.length) { setError('Kamida bitta rasm faylini tanlang'); return }
+    localTestUrls.forEach(url => URL.revokeObjectURL(url))
+    const urls = images.map(file => URL.createObjectURL(file))
+    setLocalTestUrls(urls)
+    setData({
+      listing: { id: 'local-mp4-test', title: 'RoyalHouse MP4 test', status: 'preview', price: null, currency: 'UZS', city: 'Toshkent', district: 'Test' },
+      media: urls.map((url, index) => ({ id: 'local-' + index, url, source: 'local-test' })),
+      video: null,
+      mediaExpiresInSeconds: 0,
+    })
+    setSelected(urls.map((_, index) => 'local-' + index))
+    setUseExistingVideo(false)
+    setHeadline('RoyalHouse — MP4 eksport sinovi')
+    setCaption('Mahalliy test rasmlari asosida tayyorlangan Reels video.')
+    setFormat('reel_storyboard')
+    setSaved(null)
+    setError('Mahalliy test rejimi: rasmlar brauzerda, Supabase’ga yuklanmaydi.')
+  }
 
   async function saveDraft() {
     setSaving(true);setError('');setSaved(null)
@@ -146,6 +168,11 @@ export default function InstagramContentStudioPage() {
         <button onClick={()=>void loadListing()} disabled={loading} className="rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{loading?'Yuklanmoqda…':'E’lonni yuklash'}</button>
       </section>
       {error&&<p className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      <section className="mb-5 rounded-2xl border border-sky-200 bg-sky-50 p-4">
+        <h2 className="font-bold text-sky-950">Mahalliy MP4 test rejimi</h2>
+        <p className="mt-1 text-sm text-sky-900">Kompyuteringizdan 1–8 ta rasm tanlang. Rasmlar faqat brauzerda ishlatiladi; Supabase’ga yuklanmaydi va qoralama saqlanmaydi.</p>
+        <input className="mt-3 block w-full text-sm" type="file" accept="image/*" multiple onChange={event=>loadLocalTestImages(event.target.files)} />
+      </section>
       {saved&&<div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900"><p className="font-semibold">Qoralama: {saved.id} · {saved.status}</p>{saved.status==='pending_review'&&<button onClick={()=>void approveDraft()} disabled={reviewing} className="mt-2 rounded-lg bg-emerald-800 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{reviewing?'Tasdiqlanmoqda…':'Admin sifatida kontentni tasdiqlash'}</button>}{saved.status==='approved'&&<p className="mt-1 text-xs">Kontent admin tomonidan tasdiqlandi. Bu hali Instagram’ga nashr etmaydi va reklama yaratmaydi.</p>}</div>}
       <section className="mb-5 rounded-2xl border bg-white p-5">
         <div className="flex items-center justify-between"><h2 className="font-black">Kontent moderatsiyasi</h2><button onClick={()=>void loadDraftQueue()} className="text-xs font-bold text-fuchsia-800">Yangilash</button></div>
