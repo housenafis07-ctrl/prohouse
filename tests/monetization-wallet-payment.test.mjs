@@ -6,7 +6,7 @@ const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const page = read('../app/account/monetization/checkout/page.tsx')
 const route = read('../app/api/monetization/orders/wallet-pay/route.ts')
 const migration = read('../supabase/migrations/20261130150000_pay_monetization_order_from_wallet.sql')
-const instagramMigration = read('../supabase/migrations/20261219180000_allow_instagram_wallet_payments.sql')
+const instagramMigration = read('../supabase/migrations/20261219134205_allow_instagram_wallet_payments.sql')
 
 test('checkout offers RoyalHouse wallet payment alongside Click and Payme', () => {
   assert.match(page, /RoyalHouse balansidan to‘lash/)
