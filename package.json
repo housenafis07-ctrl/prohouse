@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "test:neon": "node scripts/test-neon-migration.mjs"
   },
   "dependencies": {
     "next": "16.3.3",
