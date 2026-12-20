@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-const migration = await readFile(new URL('../supabase/migrations/20261111170000_add_telegram_marketing_consent.sql', import.meta.url), 'utf8')
+const migration = (await readFile(new URL('../supabase/migrations/20261111170000_add_telegram_marketing_consent.sql', import.meta.url), 'utf8')).replace(/\r\n/g, '\n')
 const webhook = await readFile(new URL('../app/api/telegram/webhook/route.ts', import.meta.url), 'utf8')
 const registration = await readFile(new URL('../app/register/page.tsx', import.meta.url), 'utf8')
 
@@ -78,7 +78,6 @@ test('test delivery revalidates the selected Telegram user consent server-side',
   assert.match(testBlock, /sendCampaignMessage\(recipient\.chat_id/)
   assert.doesNotMatch(testBlock, /body\.chatId|body\.chat_id/)
 })
-
 
 const scheduledCampaignMigration = await readFile(new URL('../supabase/migrations/20261111190000_add_telegram_campaign_scheduling.sql', import.meta.url), 'utf8')
 const scheduledCampaignCron = await readFile(new URL('../app/api/cron/telegram-campaigns/route.ts', import.meta.url), 'utf8')
