@@ -1,6 +1,6 @@
 \set ON_ERROR_STOP on
 
-\\ir ../../supabase/migrations/20261225100000_cancel_instagram_campaigns_on_sold_listing.sql
+\ir ../../supabase/migrations/20261225100000_cancel_instagram_campaigns_on_sold_listing.sql
 
 begin;
 
