@@ -15,6 +15,35 @@ Customer flow:
 
 The Instagram service is an additional product, not a replacement for existing TOP, UP, Highlight, Premium, or other promotion products. Preserve their current behavior and existing listing statistics.
 
+## 1A. RoyalHouse-owned Instagram advertising model (confirmed product decision)
+
+- Advertising is published and delivered from RoyalHouse's own official professional Instagram identity `@royal.houseuz`, using RoyalHouse's configured Facebook Page, Business Portfolio, system user, and ad account.
+- Customers do **not** connect their personal Facebook Pages, Instagram accounts, Business Managers, or ad accounts. The customer checkout and promotion workflow must never ask for a customer Page ID or require `pages_show_list` on the customer's behalf.
+- `META_PAGE_ID`, `META_INSTAGRAM_USER_ID`, `META_AD_ACCOUNT_ID`, and the system-user token remain server-side configuration for RoyalHouse-owned assets. The existing read-only admin diagnostics may verify these configured assets; it must not be presented as a customer account-connection flow.
+- The customer-facing catalog must distinguish two services:
+  1. **Oddiy Reels** — create and publish one approved listing Reel on `@royal.houseuz`, without paid targeting.
+  2. **Reels + Target** — create and publish the approved Reel, then prepare and schedule a paid campaign for the selected fixed duration.
+- A repeat promotion of an already published listing should reuse its existing Instagram media/post ID where eligible, instead of publishing duplicate identical Reels. A new Reel is appropriate only when a materially updated/approved creative is supplied.
+- Keep existing TOP, UP, Highlight, Premium, Telegram publishing, and other monetization products unchanged.
+
+## 1B. Sold-listing lifecycle across Instagram and Telegram
+
+When the listing owner marks a listing as sold (or an authorized moderator/admin changes its status to sold):
+
+1. Persist the listing's sold state first; this action must be idempotent.
+2. Block new Instagram promotion orders and prevent any queued/scheduled campaign for that listing from activating.
+3. Pause every associated active Meta campaign/ad set/ad immediately using the server-side RoyalHouse ad account. Record success/failure in the campaign event log and retry safely on transient errors.
+4. Keep the published Instagram Reel on `@royal.houseuz`; do not delete or archive it automatically. Show the **SOTILDI** status in the Reel presentation/caption where the supported publishing/editing capability allows. If the existing media cannot be edited through the available Instagram API, retain the post unchanged and record the sold state in RoyalHouse rather than deleting it or falsely reporting success.
+5. Update the corresponding Telegram channel message to show **SOTILDI**, using its stored channel/chat ID and message ID. Prefer editing the existing message to preserve its link and engagement. If Telegram refuses the edit, retain the message, log the failure, and notify an administrator; do not silently claim it was updated.
+6. Keep Instagram media IDs, Telegram message IDs, listing IDs, campaign IDs, and action outcomes linked in an auditable record.
+
+Implementation constraints:
+- Never activate an ad or spend budget as part of sold-status handling; only pause existing delivery.
+- Do not delete Instagram Reels or Telegram posts automatically under the sold policy.
+- Use server-side credentials only. Do not expose tokens to the browser or logs.
+- No Production schema changes, Production deployment, PR merge, live campaign activation, or real ad spend without explicit approval.
+- Add tests for idempotency, queued-campaign cancellation, active-campaign pause, Instagram post retention, Telegram edit success/failure, and ownership/authorization.
+
 ## 2. Verified Meta asset inventory and unresolved identity checks
 
 Known from the user's Meta Graph API and Business Settings screenshots:
