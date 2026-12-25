@@ -1,0 +1,52 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+
+const route = readFileSync('app/api/account/instagram-content-drafts/route.ts','utf8')
+const page = readFileSync('app/account/monetization/instagram/page.tsx','utf8')
+const listings = readFileSync('app/api/monetization/listings/route.ts','utf8')
+
+test('customer Instagram draft API uses the signed account session and owner-scoped listing lookup',()=>{
+ assert.match(route,/readAccountSession\(jar\.get\(ACCOUNT_SESSION_COOKIE\)/)
+ assert.match(route,/eq\('owner_id', userId\)/)
+ assert.match(route,/INSTAGRAM_LISTING_NOT_ELIGIBLE/)
+})
+
+test('customer cannot submit media outside their selected listing',()=>{
+ assert.match(route,/INSTAGRAM_MEDIA_NOT_IN_LISTING/)
+ assert.match(route,/validIds/)
+ assert.match(route,/selectedMedia\.some\(id => !validIds\.has\(id\)\)/)
+})
+
+test('customer content drafts are private to their owner and moderation-only',()=>{
+ assert.match(route,/\.eq\('created_by', userId\)/)
+ assert.match(route,/status: 'pending_review'/)
+ assert.match(route,/serviceType/)
+ assert.match(route,/targeting/)
+})
+
+test('Target age range is validated for adults and capped at 65',()=>{
+ assert.match(route,/ageMin < 18/)
+ assert.match(route,/ageMax > 65/)
+})
+
+test('customer UI can select listing photos, render local Reels, edit copy and submit for review',()=>{
+ assert.match(page,/Reels MP4 yaratish/)
+ assert.match(page,/Moderatsiyaga yuborish/)
+ assert.match(page,/instagram-content-drafts/)
+ assert.match(page,/Hashtaglar/)
+})
+
+test('customer UI exposes Target city, gender and age settings and displays moderation status',()=>{
+ assert.match(page,/Reels \+ Target/)
+ assert.match(page,/setCity|Q\(city\)/)
+ assert.match(page,/ageMin/)
+ assert.match(page,/gender/)
+ assert.match(page,/Mening kontent buyurtmalarim/)
+ assert.match(page,/changes_requested/)
+})
+
+test('listing image ordering is consistent with server-side selected-media validation',()=>{
+ assert.match(listings,/orderedImages/)
+ assert.match(listings,/sort\(\(a, b\) => Number\(a\?\.sort_order/)
+})
