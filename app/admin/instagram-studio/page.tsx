@@ -25,7 +25,7 @@ export default function InstagramContentStudioPage() {
   const [error,setError] = useState('')
   const [saved,setSaved] = useState<{id:string;status:string}|null>(null)
   const [reviewing,setReviewing] = useState(false)
-  const [drafts,setDrafts] = useState<Array<{id:string;listing_id:string;status:string;format:string;creative:Record<string,string>;created_at:string;listing:{title:string|null}|null}>>([])
+  const [drafts,setDrafts] = useState<Array<{id:string;listing_id:string;status:string;format:string;creative:Record<string,string>;created_at:string;listing:{title:string|null}|null;renderedVideoUrl?:string|null}>>([])
   const [queueLoading,setQueueLoading] = useState(false)
   const [mp4Url,setMp4Url] = useState('')
   const [rendering,setRendering] = useState(false)
@@ -177,7 +177,7 @@ export default function InstagramContentStudioPage() {
       <section className="mb-5 rounded-2xl border bg-white p-5">
         <div className="flex items-center justify-between"><h2 className="font-black">Kontent moderatsiyasi</h2><button onClick={()=>void loadDraftQueue()} className="text-xs font-bold text-fuchsia-800">Yangilash</button></div>
         {queueLoading?<p className="mt-3 text-sm text-slate-500">Navbat yuklanmoqda…</p>:!drafts.length?<p className="mt-3 text-sm text-slate-500">Hozircha qoralamalar yo‘q.</p>:<div className="mt-3 space-y-2">{drafts.map(draft=><div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-          <div><p className="text-sm font-bold">{draft.listing?.title||draft.listing_id}</p><p className="text-xs text-slate-500">{draft.format} · {draft.status} · {new Date(draft.created_at).toLocaleString('uz-UZ')}</p><p className="text-xs">{draft.creative?.headline||''}</p></div>
+          <div><p className="text-sm font-bold">{draft.listing?.title||draft.listing_id}</p><p className="text-xs text-slate-500">{draft.format} · {draft.status} · {new Date(draft.created_at).toLocaleString('uz-UZ')}</p><p className="text-xs">{draft.creative?.headline||''}</p>{draft.renderedVideoUrl&&<video src={draft.renderedVideoUrl} controls playsInline className="mt-2 max-h-48 rounded-lg bg-black" />}</div>
           {draft.status==='pending_review'&&<div className="flex gap-2"><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Tasdiqlash</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'request_changes')} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Tuzatishga</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'reject')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">Rad etish</button></div>}
         </div>)}</div>}
       </section>
