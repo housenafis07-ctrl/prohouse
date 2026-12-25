@@ -43,7 +43,8 @@ export async function GET() {
       city: listing.city,
       district: listing.district,
       status: listing.status,
-      image_url: primary?.image_url ?? listing.primary_image_url ?? null,\n      images: (orderedImages.length ? orderedImages.map((image) => image.image_url) : (typeof listing.primary_image_url === 'string' && listing.primary_image_url.startsWith('https://') ? [listing.primary_image_url] : [])).slice(0, 8),
+      image_url: primary?.image_url ?? listing.primary_image_url ?? null,
+      images: (orderedImages.length ? orderedImages.map((image) => image.image_url) : (typeof listing.primary_image_url === 'string' && listing.primary_image_url.startsWith('https://') ? [listing.primary_image_url] : [])).slice(0, 8),
       is_promotable: ['active', 'moderation'].includes(listing.status),
     }
   })
