@@ -9,7 +9,10 @@ export interface ListingOwnerStatsData {
   shares: number
   phoneClicks: number
   chatStarts: number
+  paidAttributedViews?: number
+  paidAttributedUniqueViews?: number
 }
+type InstagramInsightsSummary = { campaigns: number; impressions: number; reachDailySum: number; clicks: number; spend: number; lastSyncedAt: string | null }
 
 export default function ListingOwnerStats({
   listingId,
@@ -19,6 +22,7 @@ export default function ListingOwnerStats({
   initialStats?: ListingOwnerStatsData | null
 }) {
   const [stats, setStats] = useState<ListingOwnerStatsData | null>(initialStats ?? null)
+  const [instagram, setInstagram] = useState<InstagramInsightsSummary | null>(null)
   const [shareState, setShareState] = useState<'idle' | 'copied'>('idle')
 
   useEffect(() => {
@@ -32,6 +36,32 @@ export default function ListingOwnerStats({
       })
       .catch(() => {
         // Keep server-provided stats visible if the client refresh request fails.
+      })
+
+    void fetch(`/api/account/instagram-promotions/insights?listingId=${encodeURIComponent(listingId)}`, { cache: 'no-store' })
+      .then(async response => response.ok ? response.json() : null)
+      .then(data => {
+        if (cancelled || !data || !Array.isArray(data.campaigns)) return
+        const campaigns = data.campaigns as Array<{ metaInsights?: Array<Record<string, unknown>> }>
+        const rows = campaigns.flatMap(campaign => Array.isArray(campaign.metaInsights) ? campaign.metaInsights : [])
+        const number = (row: Record<string, unknown>, key: string) => {
+          const value = Number(row[key] ?? 0)
+          return Number.isFinite(value) && value >= 0 ? value : 0
+        }
+        setInstagram({
+          campaigns: campaigns.length,
+          impressions: rows.reduce((sum, row) => sum + number(row, 'impressions'), 0),
+          reachDailySum: rows.reduce((sum, row) => sum + number(row, 'reach'), 0),
+          clicks: rows.reduce((sum, row) => sum + number(row, 'clicks'), 0),
+          spend: rows.reduce((sum, row) => sum + number(row, 'spend'), 0),
+          lastSyncedAt: rows.reduce<string | null>((latest, row) => {
+            const value = typeof row.synced_at === 'string' ? row.synced_at : null
+            return value && (!latest || value > latest) ? value : latest
+          }, null),
+        })
+      })
+      .catch(() => {
+        // Meta reporting is optional; base listing statistics remain available.
       })
     return () => { cancelled = true }
   }, [listingId])
@@ -96,7 +126,19 @@ export default function ListingOwnerStats({
         <Stat label="Ulashish" value={stats.shares} icon="↗" />
         <Stat label="Telefon" value={stats.phoneClicks} icon="☎" />
         <Stat label="Chat" value={stats.chatStarts} icon="💬" />
+        <Stat label="Instagram reklama" value={stats.paidAttributedViews || 0} icon="📣" />
+        <Stat label="Instagram noyob" value={stats.paidAttributedUniqueViews || 0} icon="🎯" />
       </div>
+      {(instagram?.campaigns || 0) > 0 && <div className="mt-5 border-t border-slate-100 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-black text-slate-900">Instagram Ads</h3><span className="text-[11px] text-slate-400">Meta Ads Insights · {instagram?.campaigns} kampaniya</span></div>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="Reklama ko‘rsatishlari" value={instagram?.impressions || 0} icon="▤" />
+          <Stat label="Kunlik qamrovlar yig‘indisi" value={instagram?.reachDailySum || 0} icon="◎" />
+          <Stat label="Reklama bosishlari" value={instagram?.clicks || 0} icon="↗" />
+          <Stat label="Meta xarajati (USD)" value={instagram?.spend || 0} icon="$" />
+        </div>
+        {instagram?.lastSyncedAt && <p className="mt-2 text-right text-[10px] text-slate-400">Oxirgi sinxronlash: {new Date(instagram.lastSyncedAt).toLocaleString('uz-UZ')}</p>}
+      </div>}
     </section>
   )
 }
