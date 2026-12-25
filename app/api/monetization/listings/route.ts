@@ -30,9 +30,10 @@ export async function GET() {
 
   const listings = (data ?? []).map((listing) => {
     const images = Array.isArray(listing.listing_images) ? listing.listing_images : []
-    const primary = images
-      .filter((image) => image && typeof image === 'object')
-      .sort((a, b) => Number(a?.sort_order ?? 999) - Number(b?.sort_order ?? 999))[0]
+    const orderedImages = images
+      .filter((image) => image && typeof image === 'object' && typeof image.image_url === 'string' && image.image_url.startsWith('https://'))
+      .sort((a, b) => Number(a?.sort_order ?? 999) - Number(b?.sort_order ?? 999))
+    const primary = orderedImages[0]
 
     return {
       id: listing.id,
@@ -42,7 +43,7 @@ export async function GET() {
       city: listing.city,
       district: listing.district,
       status: listing.status,
-      image_url: primary?.image_url ?? listing.primary_image_url ?? null,\n      images: images.map((image) => image?.image_url).filter((url): url is string => typeof url === 'string' && url.startsWith('https://')).slice(0, 8),
+      image_url: primary?.image_url ?? listing.primary_image_url ?? null,\n      images: orderedImages.map((image) => image.image_url).slice(0, 8),
       is_promotable: ['active', 'moderation'].includes(listing.status),
     }
   })
