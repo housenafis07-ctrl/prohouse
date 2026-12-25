@@ -29,6 +29,6 @@ test('Meta preflight reports account restrictions and Page discovery without tre
   assert.match(client, /discoverMetaPermissions/)
   assert.ok(client.includes('me/permissions'))
   assert.ok(client.includes('me/accounts'))
-  assert.match(route, /pageDiscovery/)
+  assert.match(route, /customerPageConnectionRequired: false/)
   assert.match(route, /permissionDiscovery/)
 })
