@@ -9,7 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FORMATS = new Set(['reel_storyboard', 'feed_portrait', 'story'])
 
 function draftSchemaUnavailable(error: { code?: string } | null | undefined) {
-  return error?.code === 'PGRST205' || error?.code === 'PGRST204'
+  return error?.code === 'PGRST205' || error?.code === 'PGRST204' || error?.code === '42P01'
 }
 
 function draftSchemaUnavailableResponse() {
