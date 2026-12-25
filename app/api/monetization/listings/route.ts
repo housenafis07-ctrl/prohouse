@@ -42,7 +42,7 @@ export async function GET() {
       city: listing.city,
       district: listing.district,
       status: listing.status,
-      image_url: primary?.image_url ?? listing.primary_image_url ?? null,
+      image_url: primary?.image_url ?? listing.primary_image_url ?? null,\n      images: images.map((image) => image?.image_url).filter((url): url is string => typeof url === 'string' && url.startsWith('https://')).slice(0, 8),
       is_promotable: ['active', 'moderation'].includes(listing.status),
     }
   })
