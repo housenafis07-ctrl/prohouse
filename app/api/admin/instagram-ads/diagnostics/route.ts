@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin } from '@/utils/admin/auth'
-import { diagnoseMetaAssets, discoverMetaPages, discoverMetaPermissions } from '@/lib/meta/instagram-ads'
+import { diagnoseMetaAssets, discoverMetaPermissions } from '@/lib/meta/instagram-ads'
 
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -9,12 +9,13 @@ export async function GET() {
   const { admin, error } = await requireSuperAdmin()
   if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
 
-  const [assets, pages, permissions] = await Promise.all([
+  const [assets, permissions] = await Promise.all([
     diagnoseMetaAssets(),
-    discoverMetaPages(),
     discoverMetaPermissions(),
   ])
 
+  // RoyalHouse runs ads from its own configured Page and Instagram identity.
+  // Customers never connect personal Pages, so pages_show_list is not required.
   const requiredPermissions = ['ads_management', 'ads_read', 'business_management', 'instagram_basic']
   const granted = new Set(permissions.permissions.filter(item => item.status === 'granted').map(item => item.permission))
   const permissionChecks = requiredPermissions.map(permission => ({ permission, granted: granted.has(permission) }))
@@ -22,7 +23,6 @@ export async function GET() {
   return NextResponse.json({
     checkedAt: new Date().toISOString(),
     assets,
-    pageDiscovery: pages,
     permissions: {
       ok: permissions.ok,
       required: permissionChecks,
