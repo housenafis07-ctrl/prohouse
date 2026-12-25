@@ -1,0 +1,89 @@
+import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
+import { serviceClient } from '@/utils/admin/auth'
+import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
+
+export const dynamic = 'force-dynamic'
+export const revalidate = 0
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const FORMATS = new Set(['reel_storyboard','feed_portrait','story'])
+
+async function currentUser() {
+  const jar = await cookies()
+  return readAccountSession(jar.get(ACCOUNT_SESSION_COOKIE)?.value)
+}
+
+export async function GET(request: Request) {
+  const userId = await currentUser()
+  if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+  const listingId = new URL(request.url).searchParams.get('listingId')
+  const db = serviceClient()
+  let query = db.from('instagram_content_drafts')
+    .select('id,listing_id,status,format,media_kind,selected_media,creative,admin_note,created_at,reviewed_at')
+    .eq('created_by', userId)
+  if (listingId) {
+    if (!UUID.test(listingId)) return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
+    query = query.eq('listing_id', listingId)
+  }
+  const { data, error } = await query.order('created_at', { ascending: false }).limit(50)
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_SCHEMA_NOT_READY' }, { status: 503 })
+    return NextResponse.json({ error: 'INSTAGRAM_DRAFTS_LOAD_FAILED' }, { status: 500 })
+  }
+  return NextResponse.json({ drafts: data || [] }, { headers: { 'Cache-Control': 'private, no-store' } })
+}
+
+export async function POST(request: Request) {
+  const userId = await currentUser()
+  if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+  const body = await request.json().catch(() => ({}))
+  const listingId = String(body?.listingId || '').trim()
+  const format = String(body?.format || 'reel_storyboard')
+  const selectedMedia = Array.isArray(body?.selectedMedia) ? body.selectedMedia.map(String).slice(0, 8) : []
+  const headline = String(body?.headline || '').trim()
+  const caption = String(body?.caption || '').trim()
+  const hashtags = Array.isArray(body?.hashtags) ? body.hashtags.map((x: unknown) => String(x).replace(/^#/, '').trim()).filter(Boolean).slice(0, 5) : []
+  const cta = String(body?.cta || 'Batafsil').trim()
+  const serviceType = body?.serviceType === 'reels_target' ? 'reels_target' : 'reels'
+  const targeting = body?.targeting && typeof body.targeting === 'object' ? body.targeting : {}
+  if (!UUID.test(listingId) || !FORMATS.has(format)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_INPUT' }, { status: 400 })
+  if (!headline || headline.length > 90 || caption.length > 1800 || cta.length > 32 || !selectedMedia.length || selectedMedia.some(id => !/^([0-7]|primary)$/.test(id))) {
+    return NextResponse.json({ error: 'INVALID_INSTAGRAM_CREATIVE_FIELDS' }, { status: 400 })
+  }
+  const city = String(targeting.city || '').trim().slice(0, 80)
+  const ageMin = Number(targeting.ageMin || 18)
+  const ageMax = Number(targeting.ageMax || 65)
+  if (serviceType === 'reels_target' && (!Number.isInteger(ageMin) || !Number.isInteger(ageMax) || ageMin < 18 || ageMax > 65 || ageMin > ageMax)) {
+    return NextResponse.json({ error: 'INVALID_TARGETING_AGE_RANGE' }, { status: 400 })
+  }
+  const db = serviceClient()
+  const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
+    db.from('listings').select('id,owner_id,status,primary_image_url').eq('id', listingId).eq('owner_id', userId).maybeSingle(),
+    db.from('listing_images').select('image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(8),
+  ])
+  if (listingError || imagesError) return NextResponse.json({ error: 'INSTAGRAM_LISTING_LOOKUP_FAILED' }, { status: 500 })
+  if (!listing || listing.status !== 'active') return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ELIGIBLE' }, { status: 409 })
+  const validIds = new Set((images || []).map((_, index) => String(index)))
+  if (!images?.length && listing.primary_image_url) validIds.add('primary')
+  if (selectedMedia.some(id => !validIds.has(id))) return NextResponse.json({ error: 'INSTAGRAM_MEDIA_NOT_IN_LISTING' }, { status: 400 })
+  const { data: draft, error } = await db.from('instagram_content_drafts').insert({
+    listing_id: listingId,
+    created_by: userId,
+    status: 'pending_review',
+    format,
+    media_kind: 'photo_slideshow',
+    selected_media: selectedMedia,
+    creative: {
+      headline, caption, cta, hashtags, version: 1,
+      serviceType,
+      targeting: serviceType === 'reels_target' ? { city, ageMin, ageMax, gender: ['all','male','female'].includes(String(targeting.gender)) ? String(targeting.gender) : 'all' } : null,
+      customerSubmittedAt: new Date().toISOString(),
+    },
+  }).select('id,status,created_at').single()
+  if (error || !draft) {
+    if (error?.code === '42P01' || error?.code === 'PGRST205') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_SCHEMA_NOT_READY' }, { status: 503 })
+    console.error('[account/instagram-content-drafts] insert failed', { code: error?.code })
+    return NextResponse.json({ error: 'INSTAGRAM_DRAFT_SAVE_FAILED' }, { status: 500 })
+  }
+  return NextResponse.json({ ok: true, draft }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
+}
