@@ -65,6 +65,7 @@ jobs:
           PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-campaign-lifecycle.test.sql
           PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-insights-migration.test.sql
           PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-paused-test-runs-migration.test.sql
+          PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-sold-listing-campaigns.test.sql
           PGDATABASE=instagram_lifecycle_test psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-content-drafts-migration.test.sql
 
   instagram-content-drafts-migration:
