@@ -19,7 +19,7 @@ export async function GET() {
   const admin = serviceClient()
   const { data, error } = await admin
     .from('listings')
-    .select('id,title,title_ru,price,city,district,status,primary_image_url,listing_images(image_url,sort_order)')
+    .select('id,title,title_ru,price,city,district,status,primary_image_url,listing_images(storage_path,image_url,sort_order)')
     .eq('owner_id', userId)
     .order('created_at', { ascending: false })
 
@@ -28,13 +28,24 @@ export async function GET() {
     return NextResponse.json({ error: 'LISTINGS_LOAD_FAILED' }, { status: 500 })
   }
 
-  const listings = (data ?? []).map((listing) => {
+  const listings = await Promise.all((data ?? []).map(async (listing) => {
     const images = Array.isArray(listing.listing_images) ? listing.listing_images : []
     const orderedImages = images
-      .filter((image) => image && typeof image === 'object' && typeof image.image_url === 'string' && image.image_url.startsWith('https://'))
+      .filter((image) => image && typeof image === 'object')
       .sort((a, b) => Number(a?.sort_order ?? 999) - Number(b?.sort_order ?? 999))
-    const primary = orderedImages[0]
-
+    const mediaUrls = await Promise.all(orderedImages.slice(0, 8).map(async (image) => {
+      if (typeof image.storage_path === 'string' && image.storage_path) {
+        const { data: signed, error: signError } = await admin.storage.from('listing-images').createSignedUrl(image.storage_path, 900)
+        return !signError && signed?.signedUrl ? signed.signedUrl : null
+      }
+      const raw = String(image.image_url || '')
+      try {
+        const url = new URL(raw)
+        const origin = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : ''
+        return url.protocol === 'https:' && origin && url.origin === origin ? raw : null
+      } catch { return null }
+    }))
+    const primaryImage = mediaUrls.find((url): url is string => Boolean(url))
     return {
       id: listing.id,
       title: listing.title,
@@ -43,10 +54,11 @@ export async function GET() {
       city: listing.city,
       district: listing.district,
       status: listing.status,
-      image_url: primary?.image_url ?? listing.primary_image_url ?? null,
-      images: (orderedImages.length ? orderedImages.map((image) => image.image_url) : (typeof listing.primary_image_url === 'string' && listing.primary_image_url.startsWith('https://') ? [listing.primary_image_url] : [])).slice(0, 8),
+      image_url: primaryImage ?? null,
+      images: mediaUrls.filter((url): url is string => Boolean(url)),
       is_promotable: ['active', 'moderation'].includes(listing.status),
     }
+
   })
 
   return NextResponse.json(
