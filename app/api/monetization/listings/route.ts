@@ -56,10 +56,9 @@ export async function GET() {
       status: listing.status,
       image_url: primaryImage ?? null,
       images: mediaUrls.filter((url): url is string => Boolean(url)),
-      is_promotable: ['active', 'moderation'].includes(listing.status),
+      is_promotable: listing.status === 'active',
     }
-
-  })
+  }))
 
   return NextResponse.json(
     { listings },
