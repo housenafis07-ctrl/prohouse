@@ -50,3 +50,21 @@ test('listing image ordering is consistent with server-side selected-media valid
  assert.match(listings,/orderedImages/)
  assert.match(listings,/sort\(\(a, b\) => Number\(a\?\.sort_order/)
 })
+
+const mediaRoute = readFileSync('app/api/account/instagram-content-drafts/media/route.ts','utf8')
+const storageMigration = readFileSync('supabase/migrations/20261225120000_add_customer_instagram_reels_storage.sql','utf8')
+const adminRoute = readFileSync('app/api/admin/instagram-content-studio/route.ts','utf8')
+
+test('customer-generated MP4 uploads are private, owner-scoped and size-limited',()=>{
+ assert.match(mediaRoute,/eq\('created_by', userId\)/)
+ assert.match(mediaRoute,/MAX_BYTES = 50 \* 1024 \* 1024/)
+ assert.match(mediaRoute,/video\/mp4/)
+ assert.match(mediaRoute,/instagram-content/)
+ assert.match(storageMigration,/public = false/)
+ assert.match(storageMigration,/array\['video\/mp4'\]/)
+})
+
+test('admin moderation receives a short-lived signed preview for uploaded Reels',()=>{
+ assert.match(adminRoute,/createSignedUrl\(storagePath, 900\)/)
+ assert.match(adminRoute,/renderedVideoUrl/)
+})
