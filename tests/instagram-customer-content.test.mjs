@@ -39,7 +39,7 @@ test('customer UI can select listing photos, render local Reels, edit copy and s
 
 test('customer UI exposes Target city, gender and age settings and displays moderation status',()=>{
  assert.match(page,/Reels \+ Target/)
- assert.match(page,/setCity|Q\(city\)/)
+ assert.match(page,/Q\(e\.target\.value\)/)
  assert.match(page,/ageMin/)
  assert.match(page,/gender/)
  assert.match(page,/Mening kontent buyurtmalarim/)
