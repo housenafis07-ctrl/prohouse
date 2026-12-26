@@ -1,7 +1,8 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer'
 
+export type ReelMedia = { id: string; url: string; type: 'image' | 'video'; durationSeconds?: number | null }
 type RenderOptions = {
-  images: Array<{ id: string; url: string }>
+  media: ReelMedia[]
   headline: string
   location: string
   cta: string
@@ -11,13 +12,14 @@ type RenderOptions = {
 const WIDTH = 1080
 const HEIGHT = 1920
 const FPS = 24
-const SECONDS_PER_SLIDE = 2.5
+const IMAGE_SECONDS = 3.5
+const MAX_VIDEO_SECONDS = 12
 
-function drawCover(ctx: CanvasRenderingContext2D, image: ImageBitmap) {
-  const scale = Math.max(WIDTH / image.width, HEIGHT / image.height)
-  const width = image.width * scale
-  const height = image.height * scale
-  ctx.drawImage(image, (WIDTH - width) / 2, (HEIGHT - height) / 2, width, height)
+function drawCover(ctx: CanvasRenderingContext2D, source: CanvasImageSource, width: number, height: number) {
+  const scale = Math.max(WIDTH / width, HEIGHT / height)
+  const drawWidth = width * scale
+  const drawHeight = height * scale
+  ctx.drawImage(source, (WIDTH - drawWidth) / 2, (HEIGHT - drawHeight) / 2, drawWidth, drawHeight)
 }
 
 function drawWrappedText(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) {
@@ -36,8 +38,34 @@ function drawWrappedText(ctx: CanvasRenderingContext2D, value: string, x: number
   if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineHeight)
 }
 
+function loadVideo(url: string): Promise<HTMLVideoElement> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video')
+    video.crossOrigin = 'anonymous'
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    video.onloadedmetadata = () => resolve(video)
+    video.onerror = () => reject(new Error('LISTING_VIDEO_LOAD_FAILED'))
+    video.src = url
+    video.load()
+  })
+}
+
+function seekVideo(video: HTMLVideoElement, time: number): Promise<void> {
+  if (Math.abs(video.currentTime - time) < 0.04 && video.readyState >= 2) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const done = () => { cleanup(); resolve() }
+    const fail = () => { cleanup(); reject(new Error('LISTING_VIDEO_SEEK_FAILED')) }
+    const cleanup = () => { video.removeEventListener('seeked', done); video.removeEventListener('error', fail) }
+    video.addEventListener('seeked', done, { once: true })
+    video.addEventListener('error', fail, { once: true })
+    video.currentTime = time
+  })
+}
+
 export async function renderInstagramReel(options: RenderOptions): Promise<Blob> {
-  if (!options.images.length) throw new Error('REEL_NEEDS_AT_LEAST_ONE_IMAGE')
+  if (!options.media.length) throw new Error('REEL_NEEDS_MEDIA')
   if (typeof window === 'undefined' || !('VideoEncoder' in window) || !('VideoFrame' in window)) {
     throw new Error('MP4_EXPORT_NOT_SUPPORTED_USE_LATEST_CHROME')
   }
@@ -48,12 +76,19 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('CANVAS_CONTEXT_UNAVAILABLE')
 
-  const bitmaps: ImageBitmap[] = []
+  const loaded: Array<{ type: 'image'; bitmap: ImageBitmap; duration: number } | { type: 'video'; video: HTMLVideoElement; duration: number }> = []
   try {
-    for (const item of options.images) {
-      const response = await fetch(item.url, { mode: 'cors', credentials: 'omit', cache: 'no-store' })
-      if (!response.ok) throw new Error('LISTING_IMAGE_DOWNLOAD_FAILED')
-      bitmaps.push(await createImageBitmap(await response.blob()))
+    for (const item of options.media) {
+      if (item.type === 'video') {
+        const video = await loadVideo(item.url)
+        const naturalDuration = Number.isFinite(video.duration) ? video.duration : (item.durationSeconds || MAX_VIDEO_SECONDS)
+        const duration = Math.max(1, Math.min(naturalDuration, MAX_VIDEO_SECONDS))
+        loaded.push({ type: 'video', video, duration })
+      } else {
+        const response = await fetch(item.url, { mode: 'cors', credentials: 'omit', cache: 'no-store' })
+        if (!response.ok) throw new Error('LISTING_IMAGE_DOWNLOAD_FAILED')
+        loaded.push({ type: 'image', bitmap: await createImageBitmap(await response.blob()), duration: IMAGE_SECONDS })
+      }
     }
 
     const target = new ArrayBufferTarget()
@@ -77,26 +112,27 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         const candidate = { codec, width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
         try {
           const support = await isConfigSupported.call(Encoder, candidate)
-          if (support.supported) {
-            config = support.config || candidate
-            break
-          }
-        } catch {
-          // Try the next broadly compatible H.264 profile/level.
-        }
+          if (support.supported) { config = support.config || candidate; break }
+        } catch { /* Try the next H.264 profile/level. */ }
       }
-    } else {
-      config = { codec: 'avc1.42002A', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
-    }
+    } else config = { codec: 'avc1.42002A', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
     if (!config) throw new Error('H264_ENCODING_NOT_SUPPORTED_TRY_ANOTHER_BROWSER')
     encoder.configure(config)
 
-    const frameCount = bitmaps.length * SECONDS_PER_SLIDE * FPS
+    const frameCount = loaded.reduce((sum, item) => sum + Math.ceil(item.duration * FPS), 0)
     let frameIndex = 0
-    for (const bitmap of bitmaps) {
-      for (let localFrame = 0; localFrame < SECONDS_PER_SLIDE * FPS; localFrame += 1) {
+    for (const item of loaded) {
+      const frames = Math.ceil(item.duration * FPS)
+      for (let localFrame = 0; localFrame < frames; localFrame += 1) {
         if (encoderError) throw encoderError
-        drawCover(ctx, bitmap)
+        if (item.type === 'image') {
+          drawCover(ctx, item.bitmap, item.bitmap.width, item.bitmap.height)
+        } else {
+          const time = Math.min(localFrame / FPS, Math.max(0, item.duration - 0.05))
+          await seekVideo(item.video, time)
+          if (item.video.videoWidth && item.video.videoHeight) drawCover(ctx, item.video, item.video.videoWidth, item.video.videoHeight)
+          else throw new Error('LISTING_VIDEO_FRAME_UNAVAILABLE')
+        }
         const fade = ctx.createLinearGradient(0, 900, 0, HEIGHT)
         fade.addColorStop(0, 'rgba(0,0,0,0.05)')
         fade.addColorStop(1, 'rgba(0,0,0,0.88)')
@@ -140,6 +176,6 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
   } catch (error) {
     throw error instanceof Error ? error : new Error('MP4_RENDER_FAILED')
   } finally {
-    bitmaps.forEach(bitmap => bitmap.close())
+    loaded.forEach(item => { if (item.type === 'image') item.bitmap.close(); else { item.video.pause(); item.video.removeAttribute('src'); item.video.load() } })
   }
 }
