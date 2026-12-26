@@ -29,10 +29,10 @@ export async function GET() {
   }
 
   const listingIds = (data ?? []).map((listing) => listing.id)
-  let videoRows: Array<{listing_id:string;provider:string;processed_storage_path:string|null;playback_url:string|null;duration_seconds:number|null;sort_order:number}> = []
+  let videoRows: Array<{id:string;listing_id:string;provider:string;processed_storage_path:string|null;playback_url:string|null;duration_seconds:number|null;sort_order:number}> = []
   if (listingIds.length) {
     const { data: rows, error: videoError } = await admin.from('listing_media')
-      .select('listing_id,provider,processed_storage_path,playback_url,duration_seconds,sort_order')
+      .select('id,listing_id,provider,processed_storage_path,playback_url,duration_seconds,sort_order')
       .in('listing_id', listingIds).eq('media_type', 'video').eq('status', 'ready')
       .order('sort_order', { ascending: true })
     if (videoError) console.error('[monetization/listings] listing videos lookup failed', videoError)
@@ -62,9 +62,6 @@ export async function GET() {
     if (video?.provider === 'supabase' && video.processed_storage_path) {
       const { data: signed, error: signError } = await admin.storage.from('listing-videos').createSignedUrl(video.processed_storage_path, 900)
       if (!signError) videoUrl = signed?.signedUrl ?? null
-    } else if (video?.provider === 'cloudflare') {
-      const uid = video.processed_storage_path
-      videoUrl = video.playback_url || (uid ? `https://iframe.videodelivery.net/${uid}` : null)
     }
     return {
       id: listing.id,
@@ -76,6 +73,7 @@ export async function GET() {
       status: listing.status,
       image_url: primaryImage ?? null,
       images: mediaUrls.filter((url): url is string => Boolean(url)),
+      video_id: videoUrl ? video?.id ?? null : null,
       video_url: videoUrl,
       video_duration_seconds: video?.duration_seconds ?? null,
       is_promotable: listing.status === 'active',
