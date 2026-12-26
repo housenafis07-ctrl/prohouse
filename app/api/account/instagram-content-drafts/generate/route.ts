@@ -84,6 +84,7 @@ export async function POST(request: Request) {
   const facts = makeFacts(listing)
   const tags = hashtags(listing)
   let caption = fallback(listing)
+  let headline = clean(listing.title, 90) || 'RoyalHouse e’loni'
   let aiGenerated = false
   const apiKey = process.env.OPENAI_API_KEY
   if (apiKey) {
@@ -115,8 +116,34 @@ export async function POST(request: Request) {
     }
   }
 
+  if (apiKey) {
+    try {
+      const titleResponse = await fetch('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || 'gpt-6',
+          instructions: `Translate/adapt this real-estate listing headline into the requested language: ${languageInstruction} Preserve the meaning and all numbers exactly. Return only one short headline, no quotation marks.`,
+          input: clean(listing.title, 180) || 'RoyalHouse real-estate listing',
+          max_output_tokens: 80,
+        }),
+        signal: AbortSignal.timeout(10000),
+        cache: 'no-store',
+      })
+      if (titleResponse.ok) {
+        const payload = await titleResponse.json()
+        const output = typeof payload.output_text === 'string' ? payload.output_text.trim() : ''
+        const numberTokens = (value: string) => value.match(/\\d+(?:[.,]\\d+)?/g) || []
+        const allowed = new Set(numberTokens(clean(listing.title, 180)).map((x: string) => x.replace(',', '.')))
+        if (output && output.length <= 90 && numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))) headline = output
+      }
+    } catch (error) {
+      console.error('[instagram-copy] headline translation failed', error)
+    }
+  }
+
   return NextResponse.json({
-    headline: clean(listing.title, 90),
+    headline,
     caption,
     hashtags: tags,
     aiGenerated,
