@@ -19,7 +19,7 @@ export async function GET() {
   const admin = serviceClient()
   const { data, error } = await admin
     .from('listings')
-    .select('id,title,title_ru,price,city,district,status,primary_image_url,listing_images(storage_path,image_url,sort_order)')
+    .select('id,title,title_ru,description,listing_type,property_type,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,address,is_mortgage_available,taxonomy_code,draft_data,status,primary_image_url,listing_images(storage_path,image_url,sort_order)')
     .eq('owner_id', userId)
     .order('created_at', { ascending: false })
 
@@ -67,7 +67,20 @@ export async function GET() {
       id: listing.id,
       title: listing.title,
       title_ru: listing.title_ru,
+      description: listing.description,
+      listing_type: listing.listing_type,
+      property_type: listing.property_type,
       price: listing.price,
+      currency: listing.currency,
+      area_m2: listing.area_m2,
+      rooms: listing.rooms,
+      floor: listing.floor,
+      floors_total: listing.floors_total,
+      neighborhood: listing.neighborhood,
+      address: listing.address,
+      is_mortgage_available: listing.is_mortgage_available,
+      taxonomy_code: listing.taxonomy_code,
+      draft_data: listing.draft_data,
       city: listing.city,
       district: listing.district,
       status: listing.status,
