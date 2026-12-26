@@ -45,6 +45,7 @@ export async function POST(request: Request) {
   const hashtags = Array.isArray(body?.hashtags) ? body.hashtags.map((x: unknown) => String(x).replace(/^#/, '').trim()).filter(Boolean).slice(0, 5) : []
   const cta = String(body?.cta || 'Batafsil').trim()
   const serviceType = body?.serviceType === 'reels_target' ? 'reels_target' : 'reels'
+  const selectedVideoId = typeof body?.selectedVideoId === 'string' ? body.selectedVideoId : null
   const targeting = body?.targeting && typeof body.targeting === 'object' ? body.targeting : {}
   if (!UUID.test(listingId) || !FORMATS.has(format)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_INPUT' }, { status: 400 })
   if (!headline || headline.length > 90 || caption.length > 1800 || cta.length > 32 || !selectedMedia.length || selectedMedia.some(id => !/^([0-7]|primary)$/.test(id))) {
@@ -66,6 +67,12 @@ export async function POST(request: Request) {
   const validIds = new Set((images || []).map((_, index) => String(index)))
   if (!images?.length && listing.primary_image_url) validIds.add('primary')
   if (selectedMedia.some(id => !validIds.has(id))) return NextResponse.json({ error: 'INSTAGRAM_MEDIA_NOT_IN_LISTING' }, { status: 400 })
+  if (selectedVideoId) {
+    if (!UUID.test(selectedVideoId)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_VIDEO_ID' }, { status: 400 })
+    const { data: video, error: videoError } = await db.from('listing_media').select('id')
+      .eq('id', selectedVideoId).eq('listing_id', listingId).eq('media_type', 'video').eq('status', 'ready').maybeSingle()
+    if (videoError || !video) return NextResponse.json({ error: 'INSTAGRAM_VIDEO_NOT_AVAILABLE' }, { status: 400 })
+  }
   const { data: draft, error } = await db.from('instagram_content_drafts').insert({
     listing_id: listingId,
     created_by: userId,
@@ -74,7 +81,7 @@ export async function POST(request: Request) {
     media_kind: 'photo_slideshow',
     selected_media: selectedMedia,
     creative: {
-      headline, caption, cta, hashtags, version: 1,
+      headline, caption, cta, hashtags, version: 1, selectedVideoId,
       serviceType,
       targeting: serviceType === 'reels_target' ? { city, ageMin, ageMax, gender: ['all','male','female'].includes(String(targeting.gender)) ? String(targeting.gender) : 'all' } : null,
       customerSubmittedAt: new Date().toISOString(),
