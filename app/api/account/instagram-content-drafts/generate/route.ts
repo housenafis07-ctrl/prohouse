@@ -1,0 +1,121 @@
+import { NextResponse } from 'next/server'
+import { cookies } from 'next/headers'
+import { serviceClient } from '@/utils/admin/auth'
+import { ACCOUNT_SESSION_COOKIE, readAccountSession } from '@/utils/auth/account-session'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 30
+
+function clean(value: unknown, max = 240) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max)
+}
+
+function formatPrice(price: unknown, currency: unknown) {
+  const amount = Number(price)
+  if (!Number.isFinite(amount) || amount <= 0) return ''
+  const code = clean(currency, 8) || 'UZS'
+  return `${new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 0 }).format(amount)} ${code === 'UZS' ? 'so‘m' : code}`
+}
+
+function makeFacts(listing: Record<string, any>) {
+  const draft = listing.draft_data && typeof listing.draft_data === 'object' ? listing.draft_data : {}
+  const attributes = draft.attributes && typeof draft.attributes === 'object' ? draft.attributes : {}
+  const facts = [
+    ['E’lon nomi', clean(listing.title, 160)],
+    ['Mulk turi', clean(listing.property_type, 80)],
+    ['Sotuv/ijara turi', clean(listing.listing_type, 40)],
+    ['Narxi', formatPrice(listing.price, listing.currency)],
+    ['Manzil', [listing.neighborhood, listing.district, listing.city].map(x => clean(x, 80)).filter(Boolean).join(', ')],
+    ['Maydon', listing.area_m2 ? `${clean(listing.area_m2, 20)} m²` : ''],
+    ['Xonalar', listing.rooms ? clean(listing.rooms, 12) : ''],
+    ['Qavat', listing.floor ? `${clean(listing.floor, 12)}${listing.floors_total ? `/${clean(listing.floors_total, 12)}` : ''}` : ''],
+    ['Ipoteka', listing.is_mortgage_available === true ? 'Ipotekaga mumkin' : listing.is_mortgage_available === false ? 'Ipoteka mavjud emas' : 'Ko‘rsatilmagan'],
+    ['E’lon tavsifi', clean(listing.description, 900)],
+  ].filter(([, value]) => Boolean(value)).map(([label, value]) => `${label}: ${value}`)
+  const extra = Object.entries(attributes).filter(([, value]) => value !== null && value !== undefined && String(value).trim() !== '')
+    .slice(0, 24).map(([key, value]) => `${clean(key, 60)}: ${clean(value, 100)}`)
+  return [...facts, ...extra].join('\n')
+}
+
+function fallback(listing: Record<string, any>) {
+  const title = clean(listing.title, 140) || 'Ko‘chmas mulk'
+  const location = [listing.neighborhood, listing.district, listing.city].map(x => clean(x, 70)).filter(Boolean).join(', ')
+  const lines = [title, location, formatPrice(listing.price, listing.currency)]
+  if (listing.rooms) lines.push(`${listing.rooms} xona`)
+  if (listing.area_m2) lines.push(`${listing.area_m2} m²`)
+  if (listing.floor) lines.push(`Qavat: ${listing.floor}${listing.floors_total ? `/${listing.floors_total}` : ''}`)
+  if (listing.is_mortgage_available === true) lines.push('Ipotekaga olish mumkin.')
+  else if (listing.is_mortgage_available === false && listing.listing_type !== 'rent') lines.push('Ipoteka mavjud emas.')
+  if (listing.description) lines.push(clean(listing.description, 700))
+  lines.push('Batafsil ma’lumot va bog‘lanish uchun RoyalHouse sahifasiga o‘ting.')
+  return lines.filter(Boolean).join('\n')
+}
+
+function hashtags(listing: Record<string, any>) {
+  const rent = String(listing.listing_type || '').toLowerCase().includes('rent')
+  const type = String(listing.property_type || '').toLowerCase()
+  const kind = type.includes('house') || type.includes('hovli') ? '#HovliSotiladi' : '#KvartiraSotiladi'
+  const city = clean(listing.city, 40).toLowerCase().replace(/[^a-z0-9а-яёўқғҳʼ‘’-]/gi, '')
+  const district = clean(listing.district, 40).toLowerCase().replace(/[^a-z0-9а-яёўқғҳʼ‘’-]/gi, '')
+  const locationTag = district ? `#${district}` : city ? `#${city}` : '#Toshkent'
+  return [...new Set(['#RoyalHouse', '#Toshkent', rent ? '#Ijara' : kind, '#UyJoy', locationTag])].slice(0, 5)
+}
+
+export async function POST(request: Request) {
+  const jar = await cookies()
+  const userId = readAccountSession(jar.get(ACCOUNT_SESSION_COOKIE)?.value)
+  if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
+  const body = await request.json().catch(() => ({}))
+  const listingId = String(body?.listingId || '').trim()
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId)) {
+    return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
+  }
+  const db = serviceClient()
+  const { data: listing, error } = await db.from('listings')
+    .select('id,owner_id,status,title,description,listing_type,property_type,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,is_mortgage_available,draft_data')
+    .eq('id', listingId).eq('owner_id', userId).maybeSingle()
+  if (error) return NextResponse.json({ error: 'LISTING_LOOKUP_FAILED' }, { status: 500 })
+  if (!listing || listing.status !== 'active') return NextResponse.json({ error: 'LISTING_NOT_ELIGIBLE' }, { status: 409 })
+
+  const facts = makeFacts(listing)
+  const tags = hashtags(listing)
+  let caption = fallback(listing)
+  let aiGenerated = false
+  const apiKey = process.env.OPENAI_API_KEY
+  if (apiKey) {
+    try {
+      const response = await fetch('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: process.env.OPENAI_MODEL || 'gpt-6',
+          instructions: 'You write polished Uzbek Latin Instagram real-estate captions for RoyalHouse. Use only facts in the provided listing facts. Include every supplied important fact: price, location, rooms, area, floor and mortgage status when present. Do not invent or calculate anything. If mortgage status is “Ko‘rsatilmagan”, do not claim mortgage is available or unavailable. Do not invent amenities, repairs, nearby facilities, legal status or promises. Keep concise, readable and attractive, use line breaks and a few suitable emojis. End with a neutral invitation to see the listing on RoyalHouse. Return only the caption text.',
+          input: `Listing facts:\n${facts}`,
+          max_output_tokens: 450,
+        }),
+        signal: AbortSignal.timeout(18000),
+        cache: 'no-store',
+      })
+      if (response.ok) {
+        const payload = await response.json()
+        const output = typeof payload.output_text === 'string' ? payload.output_text.trim() : ''
+        const numberTokens = (value: string) => value.match(/\d+(?:[.,]\d+)?/g) || []
+        const allowed = new Set(numberTokens(facts).map((x: string) => x.replace(',', '.')))
+        const safe = numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))
+        if (output && safe) { caption = output; aiGenerated = true }
+      } else {
+        console.error('[instagram-copy] OpenAI returned non-success', { status: response.status })
+      }
+    } catch (error) {
+      console.error('[instagram-copy] OpenAI request failed', error)
+    }
+  }
+
+  return NextResponse.json({
+    headline: clean(listing.title, 90),
+    caption,
+    hashtags: tags,
+    aiGenerated,
+    source: 'verified_listing_fields',
+  }, { headers: { 'Cache-Control': 'private, no-store' } })
+}
