@@ -58,7 +58,9 @@ function hashtags(listing: Record<string, any>) {
   const city = clean(listing.city, 40).toLowerCase().replace(/[^a-z0-9а-яёўқғҳʼ‘’-]/gi, '')
   const district = clean(listing.district, 40).toLowerCase().replace(/[^a-z0-9а-яёўқғҳʼ‘’-]/gi, '')
   const locationTag = district ? `#${district}` : city ? `#${city}` : '#Toshkent'
-  return [...new Set(['#RoyalHouse', '#Toshkent', rent ? '#Ijara' : kind, '#UyJoy', locationTag])].slice(0, 5)
+  const tags = ['#RoyalHouse', '#Toshkent', rent ? '#Ijara' : kind, '#UyJoy', locationTag]
+  if (new Set(tags).size < 5) tags[4] = '#KoChmasMulk'
+  return tags.slice(0, 5)
 }
 
 export async function POST(request: Request) {
