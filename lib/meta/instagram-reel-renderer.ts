@@ -10,6 +10,7 @@ type RenderOptions = {
   template?: 'premium' | 'yard' | 'newbuild'
   price?: string
   facts?: Array<{ label: string; value: string }>
+  watermark?: string
   onProgress?: (value: number) => void
 }
 
@@ -150,22 +151,19 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.fillStyle = fade
         ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
-        // Brand header
+        // Subtle diagonal watermark: no logo/header block.
         ctx.save()
-        ctx.fillStyle = palette.base
-        ctx.globalAlpha = 0.9
-        ctx.beginPath()
-        ctx.roundRect(54, 54, 972, 154, 34)
-        ctx.fill()
-        ctx.globalAlpha = 1
-        ctx.fillStyle = palette.accent
-        ctx.font = '900 76px Georgia, serif'
-        ctx.fillText('⌂', 88, 157)
-        ctx.fillStyle = palette.text
-        ctx.font = '800 52px Arial, sans-serif'
-        ctx.fillText('RoyalHouse', 190, 119)
-        ctx.font = '500 22px Arial, sans-serif'
-        ctx.fillText('KO‘CHMAS MULK PLATFORMASI', 194, 158)
+        ctx.translate(WIDTH / 2, HEIGHT / 2)
+        ctx.rotate(-Math.PI / 7)
+        ctx.fillStyle = 'rgba(255,255,255,0.17)'
+        ctx.font = '800 78px Arial, sans-serif'
+        ctx.textAlign = 'center'
+        const watermarkText = options.watermark || 'ROYALHOUSE'
+        for (let y = -HEIGHT; y <= HEIGHT; y += 430) {
+          for (let x = -WIDTH; x <= WIDTH; x += 760) {
+            ctx.fillText(watermarkText, x, y)
+          }
+        }
         ctx.restore()
 
         // Listing headline banner
