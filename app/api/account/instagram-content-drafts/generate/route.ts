@@ -69,6 +69,8 @@ export async function POST(request: Request) {
   if (!userId) return NextResponse.json({ error: 'AUTH_REQUIRED' }, { status: 401 })
   const body = await request.json().catch(() => ({}))
   const listingId = String(body?.listingId || '').trim()
+  const language = ['uz-latn','uz-cyrl','ru','uz-ru'].includes(body?.language) ? body.language : 'uz-latn'
+  const languageInstruction = ({'uz-latn':'Write in Uzbek using Latin script.','uz-cyrl':'Write in Uzbek using Cyrillic script.','ru':'Write in natural Russian.','uz-ru':'Write bilingually in Uzbek and Russian: Uzbek Latin first, then a concise Russian version.'} as Record<string,string>)[language]
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(listingId)) {
     return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
   }
@@ -91,7 +93,7 @@ export async function POST(request: Request) {
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: process.env.OPENAI_MODEL || 'gpt-6',
-          instructions: 'You write polished Uzbek Latin Instagram real-estate captions for RoyalHouse. Use only facts in the provided listing facts. Include every supplied important fact: price, location, rooms, area, floor and mortgage status when present. Do not invent or calculate anything. If mortgage status is “Ko‘rsatilmagan”, do not claim mortgage is available or unavailable. Do not invent amenities, repairs, nearby facilities, legal status or promises. Keep concise, readable and attractive, use line breaks and a few suitable emojis. End with a neutral invitation to see the listing on RoyalHouse. Return only the caption text.',
+          instructions: `You write polished Instagram real-estate captions for RoyalHouse. ${languageInstruction} Use only facts in the provided listing facts. Include every supplied important fact: price, location, rooms, area, floor and mortgage status when present. Do not invent or calculate anything. If mortgage status is “Ko‘rsatilmagan”, do not claim mortgage is available or unavailable. Do not invent amenities, repairs, nearby facilities, legal status or promises. Keep concise, readable and attractive, use line breaks and a few suitable emojis. End with a neutral invitation to see the listing on RoyalHouse. Return only the caption text.`,
           input: `Listing facts:\n${facts}`,
           max_output_tokens: 450,
         }),
@@ -119,5 +121,6 @@ export async function POST(request: Request) {
     hashtags: tags,
     aiGenerated,
     source: 'verified_listing_fields',
+    language,
   }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
