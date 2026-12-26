@@ -6,6 +6,7 @@ type RenderOptions = {
   headline: string
   location: string
   cta: string
+  titleStyle?: 'luxury' | 'modern' | 'editorial'
   onProgress?: (value: number) => void
 }
 
@@ -138,13 +139,40 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         fade.addColorStop(1, 'rgba(0,0,0,0.88)')
         ctx.fillStyle = fade
         ctx.fillRect(0, 0, WIDTH, HEIGHT)
-        ctx.fillStyle = '#ffffff'
-        ctx.font = '900 34px Arial'
+        ctx.save()
+        ctx.fillStyle = '#f8e7c0'
+        ctx.font = '800 30px Arial, sans-serif'
+        ctx.letterSpacing = '5px'
+        ctx.shadowColor = 'rgba(0,0,0,0.45)'
+        ctx.shadowBlur = 14
         ctx.fillText('ROYALHOUSE', 76, 132)
-        ctx.font = '900 66px Arial'
-        drawWrappedText(ctx, options.headline || 'RoyalHouse e’loni', 76, 1450, 920, 78, 3)
-        ctx.font = '600 34px Arial'
+        ctx.restore()
+
+        ctx.save()
+        ctx.fillStyle = '#ffffff'
+        ctx.shadowColor = 'rgba(0,0,0,0.7)'
+        ctx.shadowBlur = 22
+        ctx.shadowOffsetY = 5
+        const style = options.titleStyle || 'luxury'
+        ctx.textBaseline = 'alphabetic'
+        if (style === 'modern') {
+          ctx.font = '900 76px Arial, sans-serif'
+          ctx.letterSpacing = '-1px'
+        } else if (style === 'editorial') {
+          ctx.font = 'italic 700 78px Georgia, "Times New Roman", serif'
+          ctx.letterSpacing = '0px'
+        } else {
+          ctx.font = '700 82px Georgia, "Times New Roman", serif'
+          ctx.letterSpacing = '0.5px'
+        }
+        drawWrappedText(ctx, options.headline || 'RoyalHouse e’loni', 76, 1450, 920, 92, 3)
+        ctx.restore()
+        ctx.fillStyle = '#fff4df'
+        ctx.font = '600 34px Arial, sans-serif'
+        ctx.shadowColor = 'rgba(0,0,0,0.65)'
+        ctx.shadowBlur = 12
         drawWrappedText(ctx, options.location, 76, 1710, 920, 44, 2)
+        ctx.shadowBlur = 0
         ctx.font = '800 34px Arial'
         const label = options.cta || 'Batafsil'
         const labelWidth = Math.min(700, ctx.measureText(label).width + 72)
