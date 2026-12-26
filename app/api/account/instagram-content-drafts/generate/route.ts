@@ -51,6 +51,36 @@ function makeFacts(listing: Record<string, any>) {
   return [...facts, ...extra].join('\n')
 }
 
+function extractOutputText(payload: any) {
+  if (typeof payload?.output_text === 'string' && payload.output_text.trim()) return payload.output_text.trim()
+  return (payload?.output || []).flatMap((item: any) => item?.content || [])
+    .map((part: any) => typeof part?.text === 'string' ? part.text : '')
+    .filter(Boolean).join('\n').trim()
+}
+
+function toUzbekCyrillic(value: string) {
+  const digraphs: Array<[RegExp, string]> = [[/sh/gi,'ш'],[/ch/gi,'ч'],[/yo/gi,'ё'],[/yu/gi,'ю'],[/ya/gi,'я'],[/ng/gi,'нг']]
+  let text = value.replace(/[oO]['’ʻ‘ʼ]/g, m => m[0] === 'O' ? 'Ў' : 'ў').replace(/[gG]['’ʻ‘ʼ]/g, m => m[0] === 'G' ? 'Ғ' : 'ғ')
+  for (const [pattern, replacement] of digraphs) text = text.replace(pattern, replacement)
+  const map: Record<string,string> = {a:'а',b:'б',d:'д',e:'е',f:'ф',g:'г',h:'ҳ',i:'и',j:'ж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'қ',r:'р',s:'с',t:'т',u:'у',v:'в',x:'х',y:'й',z:'з',w:'в',c:'с'}
+  return text.replace(/[a-z]/gi, ch => {
+    const out = map[ch.toLowerCase()] || ch
+    return ch === ch.toUpperCase() ? out.toUpperCase() : out
+  })
+}
+
+function russianFallback(listing: Record<string, any>) {
+  const location = [listing.neighborhood, listing.district, listing.city].map(x => clean(x, 70)).filter(Boolean).join(', ')
+  const lines = [clean(listing.title_ru, 140) || 'Недвижимость продаётся', location ? `📍 Местоположение: ${location}` : '',
+    formatPrice(listing.price, listing.currency) ? `💰 Цена: ${formatPrice(listing.price, listing.currency)}` : '',
+    listing.rooms ? `🛏 Комнат: ${listing.rooms}` : '',
+    listing.area_m2 ? `📐 Площадь: ${listing.area_m2} м²` : '',
+    listing.floor ? `🏢 Этаж: ${listing.floor}${listing.floors_total ? ` из ${listing.floors_total}` : ''}` : '',
+    listing.is_mortgage_available === true ? '🏦 Возможна ипотека' : listing.is_mortgage_available === false ? 'Ипотека не предусмотрена' : '',
+    clean(listing.description, 600), 'Подробнее — на RoyalHouse.'].filter(Boolean)
+  return lines.join('\n')
+}
+
 function fallback(listing: Record<string, any>) {
   const title = clean(listing.title, 140) || 'Ko‘chmas mulk'
   const location = [listing.neighborhood, listing.district, listing.city].map(x => clean(x, 70)).filter(Boolean).join(', ')
@@ -90,16 +120,17 @@ export async function POST(request: Request) {
   }
   const db = serviceClient()
   const { data: listing, error } = await db.from('listings')
-    .select('id,owner_id,status,title,description,listing_type,property_type,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,is_mortgage_available,draft_data')
+    .select('id,owner_id,status,title,title_ru,description,listing_type,property_type,price,currency,area_m2,rooms,floor,floors_total,city,district,neighborhood,is_mortgage_available,draft_data')
     .eq('id', listingId).eq('owner_id', userId).maybeSingle()
   if (error) return NextResponse.json({ error: 'LISTING_LOOKUP_FAILED' }, { status: 500 })
   if (!listing || listing.status !== 'active') return NextResponse.json({ error: 'LISTING_NOT_ELIGIBLE' }, { status: 409 })
 
   const facts = makeFacts(listing)
   const tags = hashtags(listing)
-  let caption = fallback(listing)
-  let headline = clean(listing.title, 90) || 'RoyalHouse e’loni'
-  if (language === 'uz-cyrl') headline = toUzbekCyrillic(headline)
+  let caption = language === 'ru' ? russianFallback(listing) : fallback(listing)
+  let headline = language === 'ru' ? (clean(listing.title_ru, 90) || clean(listing.title, 90) || 'Недвижимость') : clean(listing.title, 90) || 'RoyalHouse e’loni'
+  if (language === 'uz-cyrl') { headline = toUzbekCyrillic(headline); caption = toUzbekCyrillic(caption) }
+  if (language === 'uz-ru') caption = fallback(listing) + '\\n\\n' + russianFallback(listing)
   let aiGenerated = false
   const apiKey = process.env.OPENAI_API_KEY
   if (apiKey) {
@@ -118,11 +149,11 @@ export async function POST(request: Request) {
       })
       if (response.ok) {
         const payload = await response.json()
-        const output = typeof payload.output_text === 'string' ? payload.output_text.trim() : ''
+        const output = extractOutputText(payload)
         const numberTokens = (value: string) => value.match(/\d+(?:[.,]\d+)?/g) || []
         const allowed = new Set(numberTokens(facts).map((x: string) => x.replace(',', '.')))
         const safe = numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))
-        if (output && safe) { caption = output; aiGenerated = true }
+        if (output && safe) { caption = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output; aiGenerated = true }
       } else {
         console.error('[instagram-copy] OpenAI returned non-success', { status: response.status })
       }
@@ -147,10 +178,10 @@ export async function POST(request: Request) {
       })
       if (titleResponse.ok) {
         const payload = await titleResponse.json()
-        const output = typeof payload.output_text === 'string' ? payload.output_text.trim() : ''
+        const output = extractOutputText(payload)
         const numberTokens = (value: string) => value.match(/\\d+(?:[.,]\\d+)?/g) || []
         const allowed = new Set(numberTokens(clean(listing.title, 180)).map((x: string) => x.replace(',', '.')))
-        if (output && output.length <= 90 && numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))) headline = output
+        if (output && output.length <= 90 && numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))) headline = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output
       }
     } catch (error) {
       console.error('[instagram-copy] headline translation failed', error)
