@@ -10,6 +10,20 @@ function clean(value: unknown, max = 240) {
   return String(value ?? '').trim().replace(/\s+/g, ' ').slice(0, max)
 }
 
+function toUzbekCyrillic(value: string) {
+  const pairs: Array<[RegExp, string]> = [
+    [/sh/gi, 'ш'], [/ch/gi, 'ч'], [/yo/gi, 'ё'], [/yu/gi, 'ю'], [/ya/gi, 'я'],
+    [/o['’ʻ‘ʼ] /gi, 'ў '], [/g['’ʻ‘ʼ]/gi, 'ғ'], [/o['’ʻ‘ʼ]/gi, 'ў'], [/e['’ʻ‘ʼ]/gi, 'э'],
+  ]
+  let output = value
+  for (const [pattern, replacement] of pairs) output = output.replace(pattern, replacement)
+  const map: Record<string, string> = {a:'а',b:'б',d:'д',e:'е',f:'ф',g:'г',h:'ҳ',i:'и',j:'ж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'қ',r:'р',s:'с',t:'т',u:'у',v:'в',x:'х',y:'й',z:'з',w:'в',c:'с'}
+  return output.replace(/[a-z]/gi, letter => {
+    const result = map[letter.toLowerCase()] || letter
+    return letter === letter.toUpperCase() ? result.toUpperCase() : result
+  })
+}
+
 function formatPrice(price: unknown, currency: unknown) {
   const amount = Number(price)
   if (!Number.isFinite(amount) || amount <= 0) return ''
@@ -85,6 +99,7 @@ export async function POST(request: Request) {
   const tags = hashtags(listing)
   let caption = fallback(listing)
   let headline = clean(listing.title, 90) || 'RoyalHouse e’loni'
+  if (language === 'uz-cyrl') headline = toUzbekCyrillic(headline)
   let aiGenerated = false
   const apiKey = process.env.OPENAI_API_KEY
   if (apiKey) {
