@@ -142,7 +142,6 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.save()
         ctx.fillStyle = '#f8e7c0'
         ctx.font = '800 30px Arial, sans-serif'
-        ctx.letterSpacing = '5px'
         ctx.shadowColor = 'rgba(0,0,0,0.45)'
         ctx.shadowBlur = 14
         ctx.fillText('ROYALHOUSE', 76, 132)
@@ -157,13 +156,10 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.textBaseline = 'alphabetic'
         if (style === 'modern') {
           ctx.font = '900 76px Arial, sans-serif'
-          ctx.letterSpacing = '-1px'
         } else if (style === 'editorial') {
           ctx.font = 'italic 700 78px Georgia, "Times New Roman", serif'
-          ctx.letterSpacing = '0px'
         } else {
           ctx.font = '700 82px Georgia, "Times New Roman", serif'
-          ctx.letterSpacing = '0.5px'
         }
         drawWrappedText(ctx, options.headline || 'RoyalHouse e’loni', 76, 1450, 920, 92, 3)
         ctx.restore()
