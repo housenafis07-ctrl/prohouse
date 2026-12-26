@@ -9,7 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const FORMATS = new Set(['reel_storyboard', 'feed_portrait', 'story'])
 
 function draftSchemaUnavailable(error: { code?: string } | null | undefined) {
-  return error?.code === 'PGRST205' || error?.code === 'PGRST204'
+  return error?.code === 'PGRST205' || error?.code === 'PGRST204' || error?.code === '42P01'
 }
 
 function draftSchemaUnavailableResponse() {
@@ -39,7 +39,12 @@ export async function GET(request: Request) {
       : { data: [], error: null }
     if (listingsError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LISTING_LOOKUP_FAILED' }, { status: 500 })
     const listingMap = new Map((listings || []).map(item => [item.id, item]))
-    return NextResponse.json({ drafts: (drafts || []).map(item => ({ ...item, listing: listingMap.get(item.listing_id) || null })) },
+    const queue = await Promise.all((drafts || []).map(async item => {
+      const storagePath = typeof item.creative?.renderedVideoPath === 'string' ? item.creative.renderedVideoPath : ''
+      const { data: signed } = storagePath ? await db.storage.from('instagram-content').createSignedUrl(storagePath, 900) : { data: null }
+      return { ...item, renderedVideoUrl: signed?.signedUrl || null, listing: listingMap.get(item.listing_id) || null }
+    }))
+    return NextResponse.json({ drafts: queue },
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
   }
   if (!UUID.test(listingId)) return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })

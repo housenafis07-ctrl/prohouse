@@ -1,23 +1,30 @@
 import { ArrayBufferTarget, Muxer } from 'mp4-muxer'
 
+export type ReelMedia = { id: string; url: string; type: 'image' | 'video'; durationSeconds?: number | null }
 type RenderOptions = {
-  images: Array<{ id: string; url: string }>
+  media: ReelMedia[]
   headline: string
   location: string
   cta: string
+  titleStyle?: 'luxury' | 'modern' | 'editorial'
+  template?: 'premium' | 'yard' | 'newbuild'
+  price?: string
+  facts?: Array<{ label: string; value: string }>
+  watermark?: string
   onProgress?: (value: number) => void
 }
 
 const WIDTH = 1080
 const HEIGHT = 1920
 const FPS = 24
-const SECONDS_PER_SLIDE = 2.5
+const IMAGE_SECONDS = 3.5
+const MAX_VIDEO_SECONDS = 12
 
-function drawCover(ctx: CanvasRenderingContext2D, image: ImageBitmap) {
-  const scale = Math.max(WIDTH / image.width, HEIGHT / image.height)
-  const width = image.width * scale
-  const height = image.height * scale
-  ctx.drawImage(image, (WIDTH - width) / 2, (HEIGHT - height) / 2, width, height)
+function drawCover(ctx: CanvasRenderingContext2D, source: CanvasImageSource, width: number, height: number) {
+  const scale = Math.max(WIDTH / width, HEIGHT / height)
+  const drawWidth = width * scale
+  const drawHeight = height * scale
+  ctx.drawImage(source, (WIDTH - drawWidth) / 2, (HEIGHT - drawHeight) / 2, drawWidth, drawHeight)
 }
 
 function drawWrappedText(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) {
@@ -36,8 +43,34 @@ function drawWrappedText(ctx: CanvasRenderingContext2D, value: string, x: number
   if (line && lines < maxLines) ctx.fillText(line, x, y + lines * lineHeight)
 }
 
+function loadVideo(url: string): Promise<HTMLVideoElement> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video')
+    video.crossOrigin = 'anonymous'
+    video.muted = true
+    video.playsInline = true
+    video.preload = 'auto'
+    video.onloadedmetadata = () => resolve(video)
+    video.onerror = () => reject(new Error('LISTING_VIDEO_LOAD_FAILED'))
+    video.src = url
+    video.load()
+  })
+}
+
+function seekVideo(video: HTMLVideoElement, time: number): Promise<void> {
+  if (Math.abs(video.currentTime - time) < 0.04 && video.readyState >= 2) return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const done = () => { cleanup(); resolve() }
+    const fail = () => { cleanup(); reject(new Error('LISTING_VIDEO_SEEK_FAILED')) }
+    const cleanup = () => { video.removeEventListener('seeked', done); video.removeEventListener('error', fail) }
+    video.addEventListener('seeked', done, { once: true })
+    video.addEventListener('error', fail, { once: true })
+    video.currentTime = time
+  })
+}
+
 export async function renderInstagramReel(options: RenderOptions): Promise<Blob> {
-  if (!options.images.length) throw new Error('REEL_NEEDS_AT_LEAST_ONE_IMAGE')
+  if (!options.media.length) throw new Error('REEL_NEEDS_MEDIA')
   if (typeof window === 'undefined' || !('VideoEncoder' in window) || !('VideoFrame' in window)) {
     throw new Error('MP4_EXPORT_NOT_SUPPORTED_USE_LATEST_CHROME')
   }
@@ -48,12 +81,19 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
   const ctx = canvas.getContext('2d', { alpha: false })
   if (!ctx) throw new Error('CANVAS_CONTEXT_UNAVAILABLE')
 
-  const bitmaps: ImageBitmap[] = []
+  const loaded: Array<{ type: 'image'; bitmap: ImageBitmap; duration: number } | { type: 'video'; video: HTMLVideoElement; duration: number }> = []
   try {
-    for (const item of options.images) {
-      const response = await fetch(item.url, { mode: 'cors', credentials: 'omit', cache: 'no-store' })
-      if (!response.ok) throw new Error('LISTING_IMAGE_DOWNLOAD_FAILED')
-      bitmaps.push(await createImageBitmap(await response.blob()))
+    for (const item of options.media) {
+      if (item.type === 'video') {
+        const video = await loadVideo(item.url)
+        const naturalDuration = Number.isFinite(video.duration) ? video.duration : (item.durationSeconds || MAX_VIDEO_SECONDS)
+        const duration = Math.max(1, Math.min(naturalDuration, MAX_VIDEO_SECONDS))
+        loaded.push({ type: 'video', video, duration })
+      } else {
+        const response = await fetch(item.url, { mode: 'cors', credentials: 'omit', cache: 'no-store' })
+        if (!response.ok) throw new Error('LISTING_IMAGE_DOWNLOAD_FAILED')
+        loaded.push({ type: 'image', bitmap: await createImageBitmap(await response.blob()), duration: IMAGE_SECONDS })
+      }
     }
 
     const target = new ArrayBufferTarget()
@@ -77,47 +117,135 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         const candidate = { codec, width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
         try {
           const support = await isConfigSupported.call(Encoder, candidate)
-          if (support.supported) {
-            config = support.config || candidate
-            break
-          }
-        } catch {
-          // Try the next broadly compatible H.264 profile/level.
-        }
+          if (support.supported) { config = support.config || candidate; break }
+        } catch { /* Try the next H.264 profile/level. */ }
       }
-    } else {
-      config = { codec: 'avc1.42002A', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
-    }
+    } else config = { codec: 'avc1.42002A', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
     if (!config) throw new Error('H264_ENCODING_NOT_SUPPORTED_TRY_ANOTHER_BROWSER')
     encoder.configure(config)
 
-    const frameCount = bitmaps.length * SECONDS_PER_SLIDE * FPS
+    const frameCount = loaded.reduce((sum, item) => sum + Math.ceil(item.duration * FPS), 0)
     let frameIndex = 0
-    for (const bitmap of bitmaps) {
-      for (let localFrame = 0; localFrame < SECONDS_PER_SLIDE * FPS; localFrame += 1) {
+    for (const item of loaded) {
+      const frames = Math.ceil(item.duration * FPS)
+      for (let localFrame = 0; localFrame < frames; localFrame += 1) {
         if (encoderError) throw encoderError
-        drawCover(ctx, bitmap)
-        const fade = ctx.createLinearGradient(0, 900, 0, HEIGHT)
-        fade.addColorStop(0, 'rgba(0,0,0,0.05)')
-        fade.addColorStop(1, 'rgba(0,0,0,0.88)')
+        if (item.type === 'image') {
+          drawCover(ctx, item.bitmap, item.bitmap.width, item.bitmap.height)
+        } else {
+          const time = Math.min(localFrame / FPS, Math.max(0, item.duration - 0.05))
+          await seekVideo(item.video, time)
+          if (item.video.videoWidth && item.video.videoHeight) drawCover(ctx, item.video, item.video.videoWidth, item.video.videoHeight)
+          else throw new Error('LISTING_VIDEO_FRAME_UNAVAILABLE')
+        }
+        const template = options.template || 'premium'
+        const palette = template === 'yard'
+          ? { base: '#064e3b', accent: '#facc15', text: '#ffffff', dark: '#082f24' }
+          : template === 'newbuild'
+            ? { base: '#123b78', accent: '#f5c84b', text: '#ffffff', dark: '#10264b' }
+            : { base: '#172033', accent: '#d8b878', text: '#fff8e8', dark: '#101827' }
+        const fade = ctx.createLinearGradient(0, 820, 0, HEIGHT)
+        fade.addColorStop(0, 'rgba(0,0,0,0.02)')
+        fade.addColorStop(0.48, 'rgba(0,0,0,0.28)')
+        fade.addColorStop(1, palette.dark)
         ctx.fillStyle = fade
         ctx.fillRect(0, 0, WIDTH, HEIGHT)
-        ctx.fillStyle = '#ffffff'
-        ctx.font = '900 34px Arial'
-        ctx.fillText('ROYALHOUSE', 76, 132)
-        ctx.font = '900 66px Arial'
-        drawWrappedText(ctx, options.headline || 'RoyalHouse e’loni', 76, 1450, 920, 78, 3)
-        ctx.font = '600 34px Arial'
-        drawWrappedText(ctx, options.location, 76, 1710, 920, 44, 2)
-        ctx.font = '800 34px Arial'
-        const label = options.cta || 'Batafsil'
-        const labelWidth = Math.min(700, ctx.measureText(label).width + 72)
-        ctx.fillStyle = '#ffffff'
+
+        // Single subtle diagonal watermark, not a repeating pattern.
+        ctx.save()
+        ctx.translate(WIDTH * 0.52, HEIGHT * 0.52)
+        ctx.rotate(-Math.PI / 7)
+        ctx.fillStyle = 'rgba(255,255,255,0.20)'
+        ctx.font = '800 76px Arial, sans-serif'
+        ctx.textAlign = 'center'
+        ctx.shadowColor = 'rgba(0,0,0,0.12)'
+        ctx.shadowBlur = 5
+        ctx.fillText(options.watermark || 'ROYALHOUSE', 0, 0)
+        ctx.restore()
+
+        // Listing headline banner
+        ctx.save()
+        const style = options.titleStyle || 'luxury'
+        ctx.textBaseline = 'alphabetic'
+        ctx.fillStyle = palette.accent
+        ctx.globalAlpha = 0.96
         ctx.beginPath()
-        ctx.roundRect(76, 1790, labelWidth, 76, 38)
+        ctx.roundRect(58, 1180, 964, 244, 42)
         ctx.fill()
-        ctx.fillStyle = '#111827'
-        ctx.fillText(label, 112, 1840)
+        ctx.globalAlpha = 1
+        ctx.fillStyle = template === 'yard' ? '#082f24' : '#101827'
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'
+        ctx.shadowBlur = 16
+        if (style === 'modern') ctx.font = '900 72px Arial, sans-serif'
+        else if (style === 'editorial') ctx.font = 'italic 700 76px Georgia, serif'
+        else ctx.font = '900 76px Georgia, serif'
+        drawWrappedText(ctx, options.headline || 'RoyalHouse e’loni', 94, 1280, 880, 86, 2)
+        ctx.restore()
+
+        // Location pill
+        if (options.location) {
+          ctx.save()
+          ctx.fillStyle = template === 'yard' ? '#047857' : palette.base
+          ctx.strokeStyle = '#ffffff'
+          ctx.lineWidth = 5
+          ctx.beginPath()
+          ctx.roundRect(88, 1460, 904, 88, 44)
+          ctx.fill()
+          ctx.stroke()
+          ctx.fillStyle = '#ffffff'
+          ctx.font = '700 34px Arial, sans-serif'
+          drawWrappedText(ctx, '⌖  ' + options.location, 124, 1517, 830, 42, 1)
+          ctx.restore()
+        }
+
+        // Property facts strip, only known values
+        const facts = (options.facts || []).filter(x => x.label && x.value).slice(0, 3)
+        if (facts.length) {
+          ctx.save()
+          ctx.fillStyle = palette.base
+          ctx.globalAlpha = 0.93
+          ctx.beginPath()
+          ctx.roundRect(48, 1570, 984, 138, 28)
+          ctx.fill()
+          ctx.globalAlpha = 1
+          const cell = 984 / facts.length
+          facts.forEach((fact, index) => {
+            const x = 48 + index * cell
+            if (index) {
+              ctx.fillStyle = palette.accent
+              ctx.fillRect(x, 1592, 3, 94)
+            }
+            ctx.fillStyle = palette.text
+            ctx.font = '800 36px Arial, sans-serif'
+            drawWrappedText(ctx, fact.value, x + 22, 1632, cell - 44, 42, 1)
+            ctx.fillStyle = palette.accent
+            ctx.font = '600 23px Arial, sans-serif'
+            drawWrappedText(ctx, fact.label, x + 22, 1676, cell - 44, 28, 1)
+          })
+          ctx.restore()
+        }
+
+        // Price ribbon
+        if (options.price) {
+          ctx.save()
+          ctx.fillStyle = palette.accent
+          ctx.beginPath()
+          ctx.roundRect(220, 1730, 640, 112, 56)
+          ctx.fill()
+          ctx.fillStyle = template === 'yard' ? '#082f24' : '#111827'
+          ctx.font = '900 62px Arial, sans-serif'
+          const price = options.price.length > 20 ? options.price.slice(0, 20) : options.price
+          const width = ctx.measureText(price).width
+          ctx.fillText(price, Math.max(250, (WIDTH - width) / 2), 1804)
+          ctx.restore()
+        }
+
+        // Closing brand CTA
+        ctx.save()
+        ctx.fillStyle = palette.text
+        ctx.font = '700 28px Arial, sans-serif'
+        ctx.fillText(options.cta || 'Batafsil · RoyalHouse', 76, 1890)
+        ctx.restore()
 
         const timestamp = Math.round(frameIndex * 1_000_000 / FPS)
         const frame = new Frame(canvas, { timestamp, duration: Math.round(1_000_000 / FPS) })
@@ -140,6 +268,6 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
   } catch (error) {
     throw error instanceof Error ? error : new Error('MP4_RENDER_FAILED')
   } finally {
-    bitmaps.forEach(bitmap => bitmap.close())
+    loaded.forEach(item => { if (item.type === 'image') item.bitmap.close(); else { item.video.pause(); item.video.removeAttribute('src'); item.video.load() } })
   }
 }
