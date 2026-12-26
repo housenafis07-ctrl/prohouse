@@ -151,19 +151,16 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.fillStyle = fade
         ctx.fillRect(0, 0, WIDTH, HEIGHT)
 
-        // Subtle diagonal watermark: no logo/header block.
+        // Single subtle diagonal watermark, not a repeating pattern.
         ctx.save()
-        ctx.translate(WIDTH / 2, HEIGHT / 2)
+        ctx.translate(WIDTH * 0.52, HEIGHT * 0.52)
         ctx.rotate(-Math.PI / 7)
-        ctx.fillStyle = 'rgba(255,255,255,0.17)'
-        ctx.font = '800 78px Arial, sans-serif'
+        ctx.fillStyle = 'rgba(255,255,255,0.20)'
+        ctx.font = '800 76px Arial, sans-serif'
         ctx.textAlign = 'center'
-        const watermarkText = options.watermark || 'ROYALHOUSE'
-        for (let y = -HEIGHT; y <= HEIGHT; y += 430) {
-          for (let x = -WIDTH; x <= WIDTH; x += 760) {
-            ctx.fillText(watermarkText, x, y)
-          }
-        }
+        ctx.shadowColor = 'rgba(0,0,0,0.12)'
+        ctx.shadowBlur = 5
+        ctx.fillText(options.watermark || 'ROYALHOUSE', 0, 0)
         ctx.restore()
 
         // Listing headline banner
