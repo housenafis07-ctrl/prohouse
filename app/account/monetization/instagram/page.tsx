@@ -3,7 +3,8 @@ import Link from 'next/link'
 import {useEffect,useMemo,useState} from 'react'
 import {renderInstagramReel} from '@/lib/meta/instagram-reel-renderer'
 type Listing={id:string;title:string|null;title_ru?:string|null;status:string;city:string|null;district:string|null;images:string[];is_promotable:boolean}
-type Draft={id:string;listing_id:string;status:string;format:string;creative:Record<string,any>;admin_note:string|null;created_at:string}\ntype Campaign={id:string;listing_id:string;status:string;starts_at:string|null;ends_at:string|null;metaInsights:Array<{impressions:number;reach:number;clicks:number;spend:number|string}>}
+type Draft={id:string;listing_id:string;status:string;format:string;creative:Record<string,any>;admin_note:string|null;created_at:string}
+type Campaign={id:string;listing_id:string;status:string;starts_at:string|null;ends_at:string|null;metaInsights:Array<{impressions:number;reach:number;clicks:number;spend:number|string}>}
 const labels:Record<string,string>={pending_review:'Moderatsiyada',approved:'Tasdiqlandi',changes_requested:'Tuzatish kerak',rejected:'Rad etildi'}
 export default function InstagramServicesPage(){
  const [listings,S]=useState<Listing[]>([]),[drafts,D]=useState<Draft[]>([]),[campaigns,SC]=useState<Campaign[]>([]),[campaignError,SE]=useState(''),[listingId,L]=useState(''),[service,T]=useState('reels')
