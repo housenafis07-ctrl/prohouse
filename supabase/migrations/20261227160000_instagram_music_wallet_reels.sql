@@ -1,34 +1,24 @@
 begin;
 
 create table if not exists public.instagram_music_tracks (
-  id uuid primary key default gen_random_uuid(),
-  title text not null check (length(trim(title)) between 1 and 120),
-  mood text not null check (mood in ('calm','modern','premium','dynamic')),
-  storage_path text not null unique,
-  mime_type text not null check (mime_type in ('audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg')),
-  duration_seconds integer check (duration_seconds is null or duration_seconds between 1 and 900),
-  license_name text not null check (length(trim(license_name)) between 1 and 180),
-  license_reference text,
-  commercial_use_confirmed boolean not null default false,
-  active boolean not null default false,
-  created_by uuid references auth.users(id) on delete set null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint instagram_music_commercial_rights check (commercial_use_confirmed = false or length(trim(license_name)) > 0)
+ id uuid primary key default gen_random_uuid(), title text not null check(length(trim(title)) between 1 and 120),
+ mood text not null check(mood in ('calm','modern','premium','dynamic')), storage_path text not null unique,
+ mime_type text not null check(mime_type in ('audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg')),
+ duration_seconds integer check(duration_seconds is null or duration_seconds between 1 and 900),
+ license_name text not null check(length(trim(license_name)) between 1 and 180), license_reference text,
+ commercial_use_confirmed boolean not null default false, active boolean not null default false,
+ created_by uuid references auth.users(id) on delete set null, created_at timestamptz not null default now(),
+ updated_at timestamptz not null default now(),
+ constraint instagram_music_commercial_rights check(commercial_use_confirmed=false or length(trim(license_name))>0)
 );
-create index if not exists instagram_music_tracks_active_mood_idx
-  on public.instagram_music_tracks(mood,title) where active = true and commercial_use_confirmed = true;
+create index if not exists instagram_music_tracks_active_mood_idx on public.instagram_music_tracks(mood,title) where active=true and commercial_use_confirmed=true;
 alter table public.instagram_music_tracks enable row level security;
-revoke all on public.instagram_music_tracks from anon, authenticated;
+revoke all on public.instagram_music_tracks from anon,authenticated;
 grant select,insert,update,delete on public.instagram_music_tracks to service_role;
-
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('instagram-music-library','instagram-music-library',false,20971520,
-  array['audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg'])
-on conflict (id) do update set public=false,file_size_limit=20971520,
-  allowed_mime_types=excluded.allowed_mime_types;
+values('instagram-music-library','instagram-music-library',false,20971520,array['audio/mpeg','audio/mp4','audio/aac','audio/wav','audio/x-wav','audio/ogg'])
+on conflict(id) do update set public=false,file_size_limit=20971520,allowed_mime_types=excluded.allowed_mime_types;
 
--- Keep order ownership, product availability, and idempotency checks atomic.
 create or replace function public.create_monetization_order_for_account(
   p_user_id uuid,
   p_product_code text,
@@ -126,8 +116,6 @@ revoke all on function public.create_monetization_order_for_account(uuid,text,uu
 grant execute on function public.create_monetization_order_for_account(uuid,text,uuid,integer,text) to service_role;
 
 
--- Wallet RPC accepts only existing supported products plus Reels and Target.
-begin;
 
 -- Extend the existing RoyalHouse cash-wallet checkout to Instagram listing
 -- promotion packages. Keep the existing Telegram channel-post behavior intact.
@@ -268,7 +256,6 @@ $$;
 revoke all on function public.pay_monetization_order_from_wallet(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.pay_monetization_order_from_wallet(uuid, uuid) to service_role;
 
-commit;
 
 
 commit;
