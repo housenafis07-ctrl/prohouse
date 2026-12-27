@@ -59,6 +59,12 @@ export async function POST(request: Request) {
   if (draft.status !== 'approved') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_APPROVED' }, { status: 409 })
   if (draft.format !== 'reel_storyboard') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_IS_NOT_REEL' }, { status: 409 })
 
+  const { data: listing, error: listingError } = await db.from('listings')
+    .select('id,owner_id,status').eq('id', draft.listing_id).maybeSingle()
+  if (listingError || !listing || listing.owner_id !== draft.created_by || listing.status !== 'active') {
+    return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ELIGIBLE' }, { status: 409 })
+  }
+
   const creative = draft.creative || {}
   const existing = creative.instagramPublication || {}
   if (existing.status === 'published' && existing.mediaId) {
