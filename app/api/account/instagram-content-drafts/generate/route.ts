@@ -116,7 +116,7 @@ export async function POST(request: Request) {
   let caption = language === 'ru' ? russianFallback(listing) : fallback(listing)
   let headline = language === 'ru' ? (clean(listing.title_ru, 90) || clean(listing.title, 90) || 'Недвижимость') : clean(listing.title, 90) || 'RoyalHouse e’loni'
   if (language === 'uz-cyrl') { headline = toUzbekCyrillic(headline); caption = toUzbekCyrillic(caption) }
-  if (language === 'uz-ru') caption = fallback(listing) + '\\n\\n' + russianFallback(listing)
+  if (language === 'uz-ru') caption = fallback(listing) + '\n\n' + russianFallback(listing)
   let aiGenerated = false
   const apiKey = process.env.OPENAI_API_KEY
   if (apiKey) {
@@ -139,7 +139,8 @@ export async function POST(request: Request) {
         const numberTokens = (value: string) => value.match(/\d+(?:[.,]\d+)?/g) || []
         const allowed = new Set(numberTokens(facts).map((x: string) => x.replace(',', '.')))
         const safe = numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))
-        if (output && safe) { caption = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output; aiGenerated = true }
+        const bilingualOutput = language !== 'uz-ru' || (/[A-Za-zА-Яа-яЁёЎўҚқҒғҲҳ]/.test(output) && /[А-Яа-яЁё]/.test(output))
+        if (output && safe && bilingualOutput) { caption = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output; aiGenerated = true }
       } else {
         console.error('[instagram-copy] OpenAI returned non-success', { status: response.status })
       }
