@@ -13,7 +13,7 @@ test('music uploads require admin, commercial-use confirmation, license evidence
   assert.match(adminRoute, /commercialUseConfirmed/)
   assert.match(adminRoute, /!licenseReference/)
   assert.match(adminRoute, /instagram-music-library/)
-  assert.match(migration, /public\s*=\s*false/)
+  assert.match(migration, /instagram-music-library','instagram-music-library',false/)
   assert.match(migration, /20971520/)
 })
 
