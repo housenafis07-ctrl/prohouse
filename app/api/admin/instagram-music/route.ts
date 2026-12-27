@@ -59,3 +59,22 @@ export async function PATCH(request: NextRequest) {
   if (updateError) return NextResponse.json({ error: 'MUSIC_TRACK_UPDATE_FAILED' }, { status: 503 })
   return NextResponse.json({ ok: true })
 }
+
+export async function DELETE(request: NextRequest) {
+  const { admin, error } = await requireSuperAdmin()
+  if (error || !admin) return NextResponse.json({ error }, { status: error === 'Unauthorized' ? 401 : 403 })
+  const body = await request.json().catch(() => ({}))
+  if (typeof body.id !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.id)) {
+    return NextResponse.json({ error: 'INVALID_MUSIC_TRACK_ID' }, { status: 400 })
+  }
+  const db = serviceClient()
+  const { data: track, error: lookupError } = await db.from('instagram_music_tracks')
+    .select('id,storage_path').eq('id', body.id).maybeSingle()
+  if (lookupError) return NextResponse.json({ error: 'MUSIC_TRACK_LOOKUP_FAILED' }, { status: 503 })
+  if (!track) return NextResponse.json({ error: 'MUSIC_TRACK_NOT_FOUND' }, { status: 404 })
+  const { error: removeError } = await db.storage.from('instagram-music-library').remove([track.storage_path])
+  if (removeError) return NextResponse.json({ error: 'MUSIC_FILE_DELETE_FAILED' }, { status: 503 })
+  const { error: deleteError } = await db.from('instagram_music_tracks').delete().eq('id', track.id)
+  if (deleteError) return NextResponse.json({ error: 'MUSIC_METADATA_DELETE_FAILED' }, { status: 503 })
+  return NextResponse.json({ ok: true, deletedId: track.id })
+}
