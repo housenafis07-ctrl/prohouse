@@ -55,6 +55,20 @@ function toUzbekCyrillic(value: string) {
   })
 }
 
+function russianHeadlineFallback(listing: Record<string, any>) {
+  const title = clean(listing.title_ru, 90)
+  if (title) return title
+  const raw = clean(listing.title, 140)
+  const normalized = raw.toLowerCase()
+  const property = /dacha|дача|hovli|house|uy/.test(normalized) ? 'дом' : 'квартира'
+  const action = /ijara|аренда|rent/.test(String(listing.listing_type || '').toLowerCase()) ? 'сдаётся' : 'продаётся'
+  const rooms = listing.rooms ? `, ${listing.rooms}-комнатная` : ''
+  const district = clean(listing.district, 60)
+  const city = clean(listing.city, 60)
+  const place = [district, city].filter(Boolean).join(', ')
+  return `${action} ${rooms ? rooms.trim() + ' ' : ''}${property}${place ? ' · ' + place : ''}`
+}
+
 function russianFallback(listing: Record<string, any>) {
   const location = [listing.neighborhood, listing.district, listing.city].map(x => clean(x, 70)).filter(Boolean).join(', ')
   const lines = [clean(listing.title_ru, 140) || 'Недвижимость продаётся', location ? `📍 Местоположение: ${location}` : '',
@@ -114,7 +128,7 @@ export async function POST(request: Request) {
   const facts = makeFacts(listing)
   const tags = hashtags(listing)
   let caption = language === 'ru' ? russianFallback(listing) : fallback(listing)
-  let headline = language === 'ru' ? (clean(listing.title_ru, 90) || clean(listing.title, 90) || 'Недвижимость') : clean(listing.title, 90) || 'RoyalHouse e’loni'
+  let headline = language === 'ru' ? russianHeadlineFallback(listing) : clean(listing.title, 90) || 'RoyalHouse e’loni'
   if (language === 'uz-cyrl') { headline = toUzbekCyrillic(headline); caption = toUzbekCyrillic(caption) }
   if (language === 'uz-ru') caption = fallback(listing) + '\n\n' + russianFallback(listing)
   let aiGenerated = false
@@ -157,7 +171,7 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           model: process.env.OPENAI_MODEL || 'gpt-6',
           instructions: `Translate/adapt this real-estate listing headline into the requested language: ${languageInstruction} Preserve the meaning and all numbers exactly. Return only one short headline, no quotation marks.`,
-          input: clean(listing.title, 180) || 'RoyalHouse real-estate listing',
+          input: language === 'ru' ? (clean(listing.title_ru, 180) || clean(listing.title, 180) || 'RoyalHouse real-estate listing') : clean(listing.title, 180) || 'RoyalHouse real-estate listing',
           max_output_tokens: 80,
         }),
         signal: AbortSignal.timeout(10000),
