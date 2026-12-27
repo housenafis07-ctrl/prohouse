@@ -47,6 +47,8 @@ export async function POST(request: Request) {
   const serviceType = body?.serviceType === 'reels_target' ? 'reels_target' : 'reels'
   const selectedVideoId = typeof body?.selectedVideoId === 'string' ? body.selectedVideoId : null
   const targeting = body?.targeting && typeof body.targeting === 'object' ? body.targeting : {}
+  const audioInput = body?.audio && typeof body.audio === 'object' ? body.audio : {}
+  const audio = { musicFileName: typeof audioInput.musicFileName === 'string' ? audioInput.musicFileName.slice(0, 180) : null, musicGenre: ['calm','modern','premium','dynamic'].includes(String(audioInput.musicGenre)) ? String(audioInput.musicGenre) : 'calm', musicVolume: Math.max(0, Math.min(100, Number(audioInput.musicVolume ?? 22))), originalAudioVolume: Math.max(0, Math.min(100, Number(audioInput.originalAudioVolume ?? 0))), musicRightsConfirmed: audioInput.musicRightsConfirmed === true }
   if (!UUID.test(listingId) || !FORMATS.has(format)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_INPUT' }, { status: 400 })
   if (!headline || headline.length > 90 || caption.length > 1800 || cta.length > 32 || !selectedMedia.length || selectedMedia.some(id => !/^([0-7]|primary)$/.test(id))) {
     return NextResponse.json({ error: 'INVALID_INSTAGRAM_CREATIVE_FIELDS' }, { status: 400 })
@@ -83,6 +85,7 @@ export async function POST(request: Request) {
     creative: {
       headline, caption, cta, hashtags, version: 1, selectedVideoId,
       serviceType,
+      audio,
       targeting: serviceType === 'reels_target' ? { city, ageMin, ageMax, gender: ['all','male','female'].includes(String(targeting.gender)) ? String(targeting.gender) : 'all' } : null,
       customerSubmittedAt: new Date().toISOString(),
     },
