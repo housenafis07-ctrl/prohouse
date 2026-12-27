@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   const licenseName = String(form?.get('licenseName') || '').trim().slice(0, 180)
   const licenseReference = String(form?.get('licenseReference') || '').trim().slice(0, 500)
   const confirmed = form?.get('commercialUseConfirmed') === 'true'
-  if (!(file instanceof File) || !title || !MOODS.has(mood) || !licenseName || !confirmed || !TYPES.has(file.type) || file.size < 1 || file.size > MAX_BYTES) {
+  if (!(file instanceof File) || !title || !MOODS.has(mood) || !licenseName || !licenseReference || !confirmed || !TYPES.has(file.type) || file.size < 1 || file.size > MAX_BYTES) {
     return NextResponse.json({ error: 'INVALID_MUSIC_TRACK_OR_LICENSE' }, { status: 400 })
   }
   const db = serviceClient()
@@ -55,7 +55,7 @@ export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   if (typeof body.id !== 'string' || typeof body.active !== 'boolean') return NextResponse.json({ error: 'INVALID_MUSIC_TRACK_STATUS' }, { status: 400 })
   const db = serviceClient()
-  const { error: updateError } = await db.from('instagram_music_tracks').update({ active: body.active }).eq('id', body.id)
+  const { error: updateError } = await db.from('instagram_music_tracks').update({ active: body.active, updated_at: new Date().toISOString() }).eq('id', body.id)
   if (updateError) return NextResponse.json({ error: 'MUSIC_TRACK_UPDATE_FAILED' }, { status: 503 })
   return NextResponse.json({ ok: true })
 }
