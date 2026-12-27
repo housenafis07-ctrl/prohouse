@@ -28,7 +28,7 @@ test('only approved Reels drafts with the exact private-storage object can be pu
 test('publishing uses Instagram media container processing then media_publish and is idempotent after success', () => {
   assert.match(route, /media_type: 'REELS'/)
   assert.match(route, /status_code/)
-  assert.match(route, /status\.status_code/)
+  assert.match(route, /state\.status_code/)
   assert.match(route, /media_publish/)
   assert.match(route, /existing\.status === 'published'/)
 })
