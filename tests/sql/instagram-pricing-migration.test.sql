@@ -111,7 +111,7 @@ select 'Instagram pricing migration test passed' as result;
 -- Minimal disposable fixture for the RoyalHouse wallet checkout extension.
 -- It models only the columns consumed by the additive wallet migration.
 create table public.monetization_orders (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
   status text not null,
   provider text not null,
