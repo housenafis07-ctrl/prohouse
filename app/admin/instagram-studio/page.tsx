@@ -155,7 +155,7 @@ export default function InstagramContentStudioPage() {
   return <main className="min-h-screen bg-slate-50 text-slate-950">
     <header className="border-b bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
       <Link href="/admin/instagram-promotions" className="text-sm font-bold text-emerald-700">← Instagram buyurtmalari</Link>
-      <h1 className="text-lg font-black">Instagram kontent studiyasi</h1><span className="text-xs text-slate-500">Admin</span>
+      <h1 className="text-lg font-black">Instagram kontent studiyasi</h1><Link href="/admin/instagram-music" className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Musiqa kutubxonasi</Link><span className="text-xs text-slate-500">Admin</span>
     </div></header>
     <div className="mx-auto max-w-7xl px-4 py-7">
       <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
