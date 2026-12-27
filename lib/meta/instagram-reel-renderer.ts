@@ -206,15 +206,20 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         }
 
         // Property facts strip, localized labels.
-        const localizedLabel = (label: string) => {
-          const key = label.toLowerCase()
-          if (key.includes('maydon')) return copy.area
-          if (key.includes('xona')) return copy.rooms
-          if (key.includes('qavat')) return copy.floor
-          if (key.includes('to‘lov') || key.includes('tolov')) return copy.payment
-          return label
+        const localizedFact = (fact: { label: string; value: string }) => {
+          const key = fact.label.toLowerCase()
+          let label = fact.label
+          let value = fact.value
+          if (key.includes('maydon')) label = copy.area
+          else if (key.includes('xona')) { label = copy.rooms; value = language === 'ru' ? value.replace(/\\s*ta$/i, '') : value }
+          else if (key.includes('qavat')) label = copy.floor
+          else if (key.includes('to‘lov') || key.includes('tolov')) {
+            label = copy.payment
+            if (/ipoteka/i.test(value)) value = language === 'ru' ? 'Доступна ипотека' : language === 'uz-cyrl' ? 'Ипотека мумкин' : 'Ipotekaga mumkin'
+          }
+          return { label, value }
         }
-        const facts = (options.facts || []).filter(x => x.label && x.value).map(x => ({ ...x, label: localizedLabel(x.label) })).slice(0, 3)
+        const facts = (options.facts || []).filter(x => x.label && x.value).map(localizedFact).slice(0, 3)
         if (facts.length) {
           ctx.save()
           ctx.fillStyle = palette.base
