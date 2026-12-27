@@ -18,7 +18,7 @@ A gated server-side Reels publishing endpoint has now been added:
 - creates a Reels media container, waits for processing, calls `media_publish`, and saves the published media ID/permalink in the draft JSON
 - admin studio exposes a publish action for approved Reels
 
-This endpoint has not yet been exercised against Meta. The new release gate is intentionally absent/closed until the external prerequisites are confirmed.
+This endpoint has not yet been exercised against Meta. The new release gate is intentionally absent/closed until the external prerequisites are confirmed. The latest branch CI run for commit `7cd59a9e42b0ab094acb6c542ad2b903345f47c4` completed successfully: build, unit/static tests, pricing/lifecycle SQL tests, content-draft migration tests, and private storage migration tests all passed.
 
 ## Current code paths
 
@@ -74,6 +74,6 @@ No secret values were read or copied. No environment variable was changed.
 8. Complete Click/Payme sandbox callbacks and payment-to-campaign idempotency tests.
 9. Only after Preview tests pass, review Production backup/migrations and request separate approval for Production release and real ad spend.
 
-## Safety boundary
+## Latest verification\n\n- GitHub Actions run `52105608319`: all three jobs passed.\n- Vercel Preview deployment was READY for the earlier code commit; a deployment containing the latest ownership guard still needs to be confirmed.\n- The Preview system-user token remains empty, so Meta Graph API publishing/ads tests cannot be executed yet.\n\n## Safety boundary
 
 No Production database migration, PR merge, Production deployment, Meta object creation, Instagram post, live campaign activation, or ad spend was performed by this audit. The existing Meta release gates remain closed.
