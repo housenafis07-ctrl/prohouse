@@ -24,6 +24,18 @@ const FPS = 24
 const IMAGE_SECONDS = 3.5
 const MAX_VIDEO_SECONDS = 12
 
+
+function toCyrillic(value: string): string {
+  const digraphs: Array<[RegExp,string]> = [[/sh/gi,'ш'],[/ch/gi,'ч'],[/yo/gi,'ё'],[/yu/gi,'ю'],[/ya/gi,'я'],[/ng/gi,'нг']]
+  let text = value.replace(/[oO]['’ʻ‘ʼ]/g, m => m[0] === 'O' ? 'Ў' : 'ў').replace(/[gG]['’ʻ‘ʼ]/g, m => m[0] === 'G' ? 'Ғ' : 'ғ')
+  for (const [pattern,replacement] of digraphs) text = text.replace(pattern,replacement)
+  const map: Record<string,string> = {a:'а',b:'б',d:'д',e:'е',f:'ф',g:'г',h:'ҳ',i:'и',j:'ж',k:'к',l:'л',m:'м',n:'н',o:'о',p:'п',q:'қ',r:'р',s:'с',t:'т',u:'у',v:'в',x:'х',y:'й',z:'з',w:'в',c:'с'}
+  return text.replace(/[a-z]/gi,ch=>{const out=map[ch.toLowerCase()]||ch;return ch===ch.toUpperCase()?out.toUpperCase():out})
+}
+function localizeText(value: string, language: string): string {
+  return language === 'uz-cyrl' ? toCyrillic(value) : value
+}
+
 function drawCover(ctx: CanvasRenderingContext2D, source: CanvasImageSource, width: number, height: number) {
   const scale = Math.max(WIDTH / width, HEIGHT / height)
   const drawWidth = width * scale
@@ -227,7 +239,7 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         if (style === 'modern') ctx.font = '900 72px Arial, sans-serif'
         else if (style === 'editorial') ctx.font = 'italic 700 76px Georgia, serif'
         else ctx.font = '900 76px Georgia, serif'
-        drawWrappedText(ctx, options.headline || 'RoyalHouse e’loni', 94, 1280, 880, 86, 2)
+        drawWrappedText(ctx, localizeText(options.headline || 'RoyalHouse e’loni', language), 94, 1280, 880, 86, 2)
         ctx.restore()
 
         // Location pill
@@ -242,15 +254,15 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
           ctx.stroke()
           ctx.fillStyle = '#ffffff'
           ctx.font = '700 34px Arial, sans-serif'
-          drawWrappedText(ctx, '⌖  ' + options.location, 124, 1517, 830, 42, 1)
+          drawWrappedText(ctx, '⌖  ' + localizeText(options.location, language), 124, 1517, 830, 42, 1)
           ctx.restore()
         }
 
         // Property facts strip, localized labels.
         const localizedFact = (fact: { label: string; value: string }) => {
           const key = fact.label.toLowerCase()
-          let label = fact.label
-          let value = fact.value
+          let label = localizeText(fact.label, language)
+          let value = localizeText(fact.value, language)
           if (key.includes('maydon')) label = copy.area
           else if (key.includes('xona')) { label = copy.rooms; value = language === 'ru' ? value.replace(/\\s*ta$/i, '') : value }
           else if (key.includes('qavat')) label = copy.floor
@@ -305,7 +317,7 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.save()
         ctx.fillStyle = palette.text
         ctx.font = '700 28px Arial, sans-serif'
-        ctx.fillText(options.cta || copy.cta, 76, 1890)
+        ctx.fillText(localizeText(options.cta || copy.cta, language), 76, 1890)
         ctx.restore()
 
         const timestamp = Math.round(frameIndex * 1_000_000 / FPS)
