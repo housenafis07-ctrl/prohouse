@@ -170,49 +170,6 @@ values ('44444444-4444-4444-8444-444444444444','instagram_listing_1d','22222222-
 
 \ir ../../supabase/migrations/20261219134205_allow_instagram_wallet_payments.sql
 
-create table public.profiles (id uuid primary key references auth.users(id), account_type text not null);
-insert into public.profiles(id,account_type) values ('11111111-1111-4111-8111-111111111111','individual');
-create table public.realtor_profiles (user_id uuid primary key references auth.users(id), verification_status text);
-create schema if not exists storage;
-create table storage.buckets (
-  id text primary key, name text not null, public boolean not null default false,
-  file_size_limit bigint, allowed_mime_types text[]
-);
-
-\ir ../../supabase/migrations/20261227160000_instagram_music_wallet_reels.sql
-
-insert into public.monetization_products(code,name,name_ru,description,description_ru,price_uzs,duration_days,product_type,audience,unit,quantity,active,metadata)
-values ('instagram_reels_single','Instagram Reels','Instagram Reels','Reels creation','Reels creation',99000,0,'advertising','all','piece',1,true,'{}'::jsonb);
-
-update public.wallet_accounts set balance=200000 where id='33333333-3333-4333-8333-333333333333';
-
-do $
-declare
-  v_order uuid;
-  v_result jsonb;
-  v_balance numeric;
-begin
-  v_order := public.create_monetization_order_for_account(
-    '11111111-1111-4111-8111-111111111111',
-    'instagram_reels_single',
-    '22222222-2222-4222-8222-222222222222',
-    1,
-    'reels-wallet-test-001'
-  );
-  v_result := public.pay_monetization_order_from_wallet(v_order,'11111111-1111-4111-8111-111111111111');
-  if not (v_result->>'paid')::boolean then raise exception 'Reels wallet payment failed: %',v_result; end if;
-  select balance into v_balance from public.wallet_accounts where id='33333333-3333-4333-8333-333333333333';
-  if v_balance <> 101000 then raise exception 'Unexpected balance after Reels debit: %',v_balance; end if;
-  if not exists(select 1 from public.instagram_music_tracks) then
-    raise exception 'Music catalog table was not created';
-  end if;
-  if not exists(select 1 from storage.buckets where id='instagram-music-library' and public=false) then
-    raise exception 'Music bucket must be private';
-  end if;
-end $;
-
-select 'Instagram Reels wallet and music migration test passed' as result;
-
 
 do $$
 declare
@@ -258,3 +215,44 @@ begin
 end $$;
 
 select 'Instagram wallet payment migration test passed' as result;
+
+create table public.profiles (id uuid primary key references auth.users(id), account_type text not null);
+insert into public.profiles(id,account_type) values ('11111111-1111-4111-8111-111111111111','individual');
+create table public.realtor_profiles (user_id uuid primary key references auth.users(id), verification_status text);
+create schema if not exists storage;
+create table storage.buckets (
+  id text primary key, name text not null, public boolean not null default false,
+  file_size_limit bigint, allowed_mime_types text[]
+);
+
+
+\ir ../../supabase/migrations/20261227160000_instagram_music_wallet_reels.sql
+
+insert into public.monetization_products(code,name,name_ru,description,description_ru,price_uzs,duration_days,product_type,audience,unit,quantity,active,metadata)
+values ('instagram_reels_single','Instagram Reels','Instagram Reels','Reels creation','Reels creation',99000,0,'advertising','all','piece',1,true,'{}'::jsonb);
+
+update public.wallet_accounts set balance=200000 where id='33333333-3333-4333-8333-333333333333';
+
+do $test$
+declare
+  v_order uuid;
+  v_result jsonb;
+  v_balance numeric;
+begin
+  v_order := public.create_monetization_order_for_account(
+    '11111111-1111-4111-8111-111111111111',
+    'instagram_reels_single',
+    '22222222-2222-4222-8222-222222222222',
+    1,
+    'reels-wallet-test-001'
+  );
+  v_result := public.pay_monetization_order_from_wallet(v_order,'11111111-1111-4111-8111-111111111111');
+  if not (v_result->>'paid')::boolean then raise exception 'Reels wallet payment failed: %',v_result; end if;
+  select balance into v_balance from public.wallet_accounts where id='33333333-3333-4333-8333-333333333333';
+  if v_balance <> 101000 then raise exception 'Unexpected balance after Reels debit: %',v_balance; end if;
+  if not exists(select 1 from public.instagram_music_tracks) then raise exception 'Music catalog table was not created'; end if;
+  if not exists(select 1 from storage.buckets where id='instagram-music-library' and public=false) then raise exception 'Music bucket must be private'; end if;
+end;
+$test$;
+
+select 'Instagram Reels wallet and music migration test passed' as result;
