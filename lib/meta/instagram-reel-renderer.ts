@@ -11,6 +11,7 @@ type RenderOptions = {
   price?: string
   facts?: Array<{ label: string; value: string }>
   watermark?: string
+  language?: 'uz-latn' | 'uz-cyrl' | 'ru' | 'uz-ru'
   onProgress?: (value: number) => void
 }
 
@@ -139,6 +140,12 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
           else throw new Error('LISTING_VIDEO_FRAME_UNAVAILABLE')
         }
         const template = options.template || 'premium'
+        const language = options.language || 'uz-latn'
+        const copy = language === 'ru'
+          ? { location: 'Местоположение', area: 'Площадь', rooms: 'Комнаты', floor: 'Этаж', payment: 'Оплата', cta: 'Подробнее' }
+          : language === 'uz-cyrl'
+            ? { location: 'Манзил', area: 'Майдон', rooms: 'Хоналар', floor: 'Қават', payment: 'Тўлов', cta: 'Батафсил' }
+            : { location: 'Manzil', area: 'Maydon', rooms: 'Xonalar', floor: 'Qavat', payment: 'To‘lov', cta: 'Batafsil' }
         const palette = template === 'yard'
           ? { base: '#064e3b', accent: '#facc15', text: '#ffffff', dark: '#082f24' }
           : template === 'newbuild'
@@ -198,8 +205,16 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
           ctx.restore()
         }
 
-        // Property facts strip, only known values
-        const facts = (options.facts || []).filter(x => x.label && x.value).slice(0, 3)
+        // Property facts strip, localized labels.
+        const localizedLabel = (label: string) => {
+          const key = label.toLowerCase()
+          if (key.includes('maydon')) return copy.area
+          if (key.includes('xona')) return copy.rooms
+          if (key.includes('qavat')) return copy.floor
+          if (key.includes('to‘lov') || key.includes('tolov')) return copy.payment
+          return label
+        }
+        const facts = (options.facts || []).filter(x => x.label && x.value).map(x => ({ ...x, label: localizedLabel(x.label) })).slice(0, 3)
         if (facts.length) {
           ctx.save()
           ctx.fillStyle = palette.base
@@ -244,7 +259,7 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.save()
         ctx.fillStyle = palette.text
         ctx.font = '700 28px Arial, sans-serif'
-        ctx.fillText(options.cta || 'Batafsil · RoyalHouse', 76, 1890)
+        ctx.fillText(options.cta || copy.cta, 76, 1890)
         ctx.restore()
 
         const timestamp = Math.round(frameIndex * 1_000_000 / FPS)
