@@ -12,6 +12,9 @@ type RenderOptions = {
   facts?: Array<{ label: string; value: string }>
   watermark?: string
   language?: 'uz-latn' | 'uz-cyrl' | 'ru' | 'uz-ru'
+  musicFile?: File | null
+  musicVolume?: number
+  originalAudioVolume?: number
   onProgress?: (value: number) => void
 }
 
@@ -101,6 +104,7 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
     const muxer = new Muxer({
       target,
       video: { codec: 'avc', width: WIDTH, height: HEIGHT },
+      ...(options.musicFile || (options.originalAudioVolume || 0) > 0 ? { audio: { codec: 'aac', numberOfChannels: 2, sampleRate: 48000 } } : {}),
       fastStart: 'in-memory',
     })
     let encoderError: Error | null = null
@@ -124,6 +128,43 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
     } else config = { codec: 'avc1.42002A', width: WIDTH, height: HEIGHT, bitrate: 4_500_000, framerate: FPS, avc: { format: 'avc' } }
     if (!config) throw new Error('H264_ENCODING_NOT_SUPPORTED_TRY_ANOTHER_BROWSER')
     encoder.configure(config)
+
+    // Decode optional licensed music and, when requested, the source video's audio.
+    const audioContext = options.musicFile || (options.originalAudioVolume || 0) > 0
+      ? new AudioContext({ sampleRate: 48000 })
+      : null
+    let musicBuffer: AudioBuffer | null = null
+    let sourceAudioBuffer: AudioBuffer | null = null
+    if (audioContext && options.musicFile) {
+      musicBuffer = await audioContext.decodeAudioData(await options.musicFile.arrayBuffer())
+    }
+    if (audioContext && (options.originalAudioVolume || 0) > 0) {
+      const sourceVideo = options.media.find(item => item.type === 'video')
+      if (sourceVideo) {
+        try {
+          const response = await fetch(sourceVideo.url, { mode: 'cors', credentials: 'omit', cache: 'no-store' })
+          if (response.ok) sourceAudioBuffer = await audioContext.decodeAudioData(await response.arrayBuffer())
+        } catch {
+          // Source video may not permit CORS audio extraction. Keep music export available.
+        }
+      }
+    }
+    const AudioEncoderCtor = (window as any).AudioEncoder
+    const AudioDataCtor = (window as any).AudioData
+    let audioEncoder: any = null
+    let audioEncoderError: Error | null = null
+    if (audioContext && AudioEncoderCtor && AudioDataCtor) {
+      audioEncoder = new AudioEncoderCtor({
+        output: (chunk: unknown, metadata: unknown) => muxer.addAudioChunk(chunk as never, metadata as never),
+        error: (error: Error) => { audioEncoderError = error },
+      })
+      const audioConfig = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 }
+      const supported = await AudioEncoderCtor.isConfigSupported?.(audioConfig)
+      if (!supported?.supported) throw new Error('AAC_AUDIO_ENCODING_NOT_SUPPORTED')
+      audioEncoder.configure(supported.config || audioConfig)
+    } else if (audioContext) {
+      throw new Error('AUDIO_ENCODING_NOT_SUPPORTED_USE_LATEST_CHROME')
+    }
 
     const frameCount = loaded.reduce((sum, item) => sum + Math.ceil(item.duration * FPS), 0)
     let frameIndex = 0
@@ -281,6 +322,51 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
 
     await encoder.flush()
     encoder.close()
+    if (audioEncoder && audioContext) {
+      const durationSeconds = loaded.reduce((sum, item) => sum + item.duration, 0)
+      const totalSamples = Math.ceil(durationSeconds * 48000)
+      const chunkSize = 1024
+      const musicGain = Math.max(0, Math.min(1, Number(options.musicVolume ?? 0.22)))
+      const sourceGain = Math.max(0, Math.min(1, Number(options.originalAudioVolume ?? 0)))
+      const musicLeft = musicBuffer?.getChannelData(0)
+      const musicRight = musicBuffer?.getChannelData(musicBuffer.numberOfChannels > 1 ? 1 : 0)
+      const sourceLeft = sourceAudioBuffer?.getChannelData(0)
+      const sourceRight = sourceAudioBuffer?.getChannelData(sourceAudioBuffer.numberOfChannels > 1 ? 1 : 0)
+      for (let offset = 0; offset < totalSamples; offset += chunkSize) {
+        if (audioEncoderError) throw audioEncoderError
+        const count = Math.min(chunkSize, totalSamples - offset)
+        const left = new Float32Array(count)
+        const right = new Float32Array(count)
+        for (let i = 0; i < count; i++) {
+          const sample = offset + i
+          let l = 0, r = 0
+          if (musicLeft?.length) {
+            const mi = sample % musicLeft.length
+            l += musicLeft[mi] * musicGain
+            r += (musicRight?.[mi] ?? musicLeft[mi]) * musicGain
+          }
+          if (sourceLeft?.length && sourceGain > 0) {
+            const si = sample % sourceLeft.length
+            l += sourceLeft[si] * sourceGain
+            r += (sourceRight?.[si] ?? sourceLeft[si]) * sourceGain
+          }
+          left[i] = Math.max(-1, Math.min(1, l))
+          right[i] = Math.max(-1, Math.min(1, r))
+        }
+        const interleaved = new Float32Array(count * 2)
+        for (let i = 0; i < count; i++) { interleaved[i * 2] = left[i]; interleaved[i * 2 + 1] = right[i] }
+        const audioData = new AudioDataCtor({
+          format: 'f32', sampleRate: 48000, numberOfFrames: count, numberOfChannels: 2,
+          timestamp: Math.round(offset * 1_000_000 / 48000), data: interleaved,
+        })
+        audioEncoder.encode(audioData)
+        audioData.close()
+      }
+      await audioEncoder.flush()
+      audioEncoder.close()
+      if (audioEncoderError) throw audioEncoderError
+      await audioContext.close()
+    }
     if (encoderError) throw encoderError
     muxer.finalize()
     options.onProgress?.(100)
