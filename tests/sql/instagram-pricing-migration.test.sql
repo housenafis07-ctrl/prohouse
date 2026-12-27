@@ -250,7 +250,7 @@ begin
   if not (v_result->>'paid')::boolean then raise exception 'Reels wallet payment failed: %',v_result; end if;
   select balance into v_balance from public.wallet_accounts where id='33333333-3333-4333-8333-333333333333';
   if v_balance <> 101000 then raise exception 'Unexpected balance after Reels debit: %',v_balance; end if;
-  if not exists(select 1 from public.instagram_music_tracks) then raise exception 'Music catalog table was not created'; end if;
+  if to_regclass('public.instagram_music_tracks') is null then raise exception 'Music catalog table was not created'; end if;
   if not exists(select 1 from storage.buckets where id='instagram-music-library' and public=false) then raise exception 'Music bucket must be private'; end if;
 end;
 $test$;
