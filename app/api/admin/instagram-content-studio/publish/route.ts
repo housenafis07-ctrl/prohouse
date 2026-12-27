@@ -53,7 +53,7 @@ export async function POST(request: Request) {
 
   const db = serviceClient()
   const { data: draft, error: draftError } = await db.from('instagram_content_drafts')
-    .select('id,listing_id,status,format,media_kind,creative')
+    .select('id,listing_id,created_by,status,format,media_kind,creative')
     .eq('id', draftId).maybeSingle()
   if (draftError || !draft) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_FOUND' }, { status: 404 })
   if (draft.status !== 'approved') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_APPROVED' }, { status: 409 })
@@ -66,11 +66,9 @@ export async function POST(request: Request) {
   }
   if (existing.status === 'publishing') return NextResponse.json({ error: 'INSTAGRAM_REEL_PUBLISH_IN_PROGRESS' }, { status: 409 })
   const storagePath = typeof creative.renderedVideoPath === 'string' ? creative.renderedVideoPath : ''
-  if (!storagePath || !storagePath.startsWith(String(draft.created_by || '') + '/')) {
-    // The media path is checked against the owner/listing namespace below; no client URL is accepted.
-    if (!storagePath || !storagePath.includes('/' + draft.listing_id + '/' + draft.id + '.mp4')) {
-      return NextResponse.json({ error: 'INSTAGRAM_REELS_MP4_NOT_FOUND' }, { status: 409 })
-    }
+  const expectedStoragePath = String(draft.created_by) + '/' + draft.listing_id + '/' + draft.id + '.mp4'
+  if (!storagePath || storagePath !== expectedStoragePath) {
+    return NextResponse.json({ error: 'INSTAGRAM_REELS_MP4_NOT_FOUND' }, { status: 409 })
   }
   const { data: signed, error: signError } = await db.storage.from('instagram-content').createSignedUrl(storagePath, 24 * 60 * 60)
   if (signError || !signed?.signedUrl) return NextResponse.json({ error: 'INSTAGRAM_REELS_SIGNED_URL_FAILED' }, { status: 503 })
@@ -92,7 +90,7 @@ export async function POST(request: Request) {
 
     let ready = false
     let lastStatus = ''
-    for (let attempt = 0; attempt < 18; attempt++) {
+    for (let attempt = 0; attempt < 8; attempt++) {
       const url = new URL(`https://graph.facebook.com/${VERSION}/${creationId}`)
       url.searchParams.set('fields', 'status_code,status')
       url.searchParams.set('access_token', token)
@@ -102,7 +100,7 @@ export async function POST(request: Request) {
       lastStatus = String(state.status_code || state.status || '')
       if (lastStatus === 'FINISHED') { ready = true; break }
       if (lastStatus === 'ERROR' || lastStatus === 'EXPIRED') throw new Error('META_REELS_CONTAINER_' + lastStatus)
-      await new Promise(resolve => setTimeout(resolve, 5000))
+      await new Promise(resolve => setTimeout(resolve, 3000))
     }
     if (!ready) throw new Error('META_REELS_PROCESSING_TIMEOUT:' + lastStatus)
 
