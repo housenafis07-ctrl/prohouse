@@ -17,7 +17,7 @@ test('Telegram channel promotion is seeded disabled and price remains admin-cont
 
 test('Telegram promotion order requires an owned active listing', () => {
   assert.match(orderRoute, /'advertising'/)
-  assert.match(orderRoute, /product\.product_type === 'advertising' \? listing\.status !== 'active'/)
+  assert.match(orderRoute, /product\.product_type === 'advertising' \|\| productCode === 'instagram_reels_single' \? listing\.status !== 'active'/)
   assert.match(migration, /TELEGRAM_PROMOTION_LISTING_REQUIRED/)
   assert.match(migration, /TELEGRAM_PROMOTION_LISTING_NOT_OWNED/)
 })

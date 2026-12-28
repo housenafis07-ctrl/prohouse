@@ -86,3 +86,18 @@ test('Instagram checkout persists customer-selected target geography with housin
  assert.match(orders,/instagram_targeting/)
  assert.match(admin,/campaignForMeta/)
 })
+
+const orderRoute = readFileSync('app/api/monetization/orders/route.ts','utf8')
+const organicMigration = readFileSync('supabase/migrations/20261228170000_paid_organic_instagram_reels.sql','utf8')
+test('organic Reels order requires an owned active listing and fixed 1,000 UZS content product',()=>{
+ assert.match(orderRoute,/productCode === 'instagram_reels_single'/)
+ assert.match(orderRoute,/create_monetization_order_for_account/)
+ assert.match(organicMigration,/instagram_reels_single/)
+ assert.match(organicMigration,/1000,1,0,'Organic Reels','content','all','reel'/)
+ assert.match(organicMigration,/paid_ads',false/)
+})
+test('Instagram targeting metadata is written only after the order RPC returns an order id',()=>{
+ const rpc=orderRoute.indexOf("admin.rpc('create_monetization_order_for_account'")
+ const update=orderRoute.indexOf("from('monetization_order_items').update")
+ assert.ok(rpc>=0 && update>rpc)
+})
