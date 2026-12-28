@@ -57,8 +57,8 @@ create table public.monetization_price_audit (
 );
 
 \ir ../../supabase/migrations/20261213125017_add_instagram_promotion_pricing.sql
-\\ir ./../supabase/migrations/20261227110000_instagram_licensed_music_library.sql
-\\ir ./../supabase/migrations/20261227140000_instagram_reels_pricing_and_music.sql
+\ir ../../supabase/migrations/20261227110000_instagram_licensed_music_library.sql
+\ir ../../supabase/migrations/20261227140000_instagram_reels_pricing_and_music.sql
 
 do $$
 begin
