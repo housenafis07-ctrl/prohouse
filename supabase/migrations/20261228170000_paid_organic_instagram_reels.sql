@@ -22,7 +22,7 @@ values
    jsonb_build_object('channel','instagram','publication_type','organic','paid_ads',false,'moderation_required',true))
 on conflict (code) do update
 set name=excluded.name,name_ru=excluded.name_ru,description=excluded.description,
-    description_ru=excluded.description_ru,price_uzs=1000,duration_days=1,
+    description_ru=excluded.description_ru,duration_days=1,
     product_type='content',audience='all',unit='reel',quantity=1,active=true,
     metadata=coalesce(public.monetization_products.metadata,'{}'::jsonb) ||
       jsonb_build_object('channel','instagram','publication_type','organic','paid_ads',false,'moderation_required',true),
