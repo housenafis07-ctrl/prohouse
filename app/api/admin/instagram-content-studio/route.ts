@@ -174,7 +174,7 @@ export async function PATCH(request: Request) {
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'changes_requested'
   const db = serviceClient()
   const { data: existingDraft, error: existingDraftError } = await db.from('instagram_content_drafts')
-    .select('id,payment_order_id').eq('id', draftId).maybeSingle()
+    .select('id,listing_id,payment_order_id').eq('id', draftId).maybeSingle()
   if (existingDraftError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LOOKUP_FAILED' }, { status: 500 })
   if (!existingDraft?.payment_order_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_REQUIRED' }, { status: 402 })
   const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
@@ -185,7 +185,7 @@ export async function PATCH(request: Request) {
   }
   const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
     .select('product_code,listing_id').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle()
-  if (paidItemError || !paidItem) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
+  if (paidItemError || !paidItem || paidItem.listing_id !== existingDraft.listing_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
   const { data, error: updateError } = await db.from('instagram_content_drafts')
     .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', draftId).eq('status', 'pending_review')
