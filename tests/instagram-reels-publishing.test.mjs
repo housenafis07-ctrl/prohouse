@@ -38,3 +38,11 @@ test('admin can publish an approved Reels draft and diagnostics expose the requi
   assert.match(admin, /@royal\.houseuz profiliga nashr qilish/)
   assert.match(diagnostics, /instagram_content_publish/)
 })
+
+
+test('Instagram music library has one canonical table and the first migration provides updated_at', () => {
+  const firstMigration = readFileSync('supabase/migrations/20261227110000_instagram_licensed_music_library.sql', 'utf8')
+  const pricingMigration = readFileSync('supabase/migrations/20261227140000_instagram_reels_pricing_and_music.sql', 'utf8')
+  assert.match(firstMigration, /updated_at timestamptz not null default now\(\)/)
+  assert.doesNotMatch(pricingMigration, /create table if not exists public\\.instagram_music_library/)
+})
