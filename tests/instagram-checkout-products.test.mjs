@@ -47,6 +47,6 @@ test('Reels headline stays concise while preserving room count and sale or rent 
   const renderer = readFileSync('lib/meta/instagram-reel-renderer.ts', 'utf8')
   assert.match(generateApi, /Target 35–60 characters, maximum 65/)
   assert.match(generateApi, /numbersPreserved && intentPreserved/)
-  assert.match(renderer, /880, 86, 2\\)/)
-  assert.doesNotMatch(renderer, /880, 68, 3\\)/)
+  assert.ok(renderer.includes('880, 86, 2'))
+  assert.ok(!renderer.includes('880, 68, 3'))
 })
