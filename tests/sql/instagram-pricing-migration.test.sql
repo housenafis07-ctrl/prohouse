@@ -236,10 +236,6 @@ create table public.profiles (id uuid primary key references auth.users(id), acc
 insert into public.profiles(id,account_type) values ('11111111-1111-4111-8111-111111111111','individual');
 create table public.realtor_profiles (user_id uuid primary key references auth.users(id), verification_status text);
 create schema if not exists storage;
-create table storage.buckets (
-  id text primary key, name text not null, public boolean not null default false,
-  file_size_limit bigint, allowed_mime_types text[]
-);
 
 
 \ir ../../supabase/migrations/20261227160000_instagram_music_wallet_reels.sql
