@@ -365,7 +365,7 @@ export default function MonetizationCheckoutPage() {
             <a href={publication?.channelUrl || 'https://t.me/royal_house_uz'} target="_blank" rel="noreferrer" className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-black text-white">{lang === 'ru' ? 'Открыть Telegram-канал' : 'Telegram kanalni ochish'}</a>
             <Link href="/account/listings" className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-black text-emerald-900">{lang === 'ru' ? 'Мои объявления' : 'E’lonlarim'}</Link>
           </div>
-        </section>}
+        <div className="mt-5">{productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)} className="block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}</div></section>}
 
         {needsListing ? <section className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_360px]">
           <div className="rounded-[2rem] bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-7">
