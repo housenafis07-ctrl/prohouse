@@ -1,5 +1,18 @@
 begin;
 
+alter table public.monetization_products
+  drop constraint if exists monetization_products_product_type_check,
+  drop constraint if exists monetization_products_duration_days_check,
+  drop constraint if exists monetization_products_unit_check;
+
+alter table public.monetization_products
+  add constraint monetization_products_product_type_check
+    check (product_type is null or product_type = any(array['extra_listing','top','up','highlight','premium','subscription','lead_package','advertising','content']::text[])),
+  add constraint monetization_products_duration_days_check
+    check ((product_type = 'content' and duration_days is null) or duration_days > 0),
+  add constraint monetization_products_unit_check
+    check (unit = any(array['one','day','listing','credit','month','lead','reel']::text[]));
+
 insert into public.monetization_products
   (code,name,name_ru,description,description_ru,price_uzs,duration_days,boost_rank,badge,product_type,audience,unit,quantity,active,metadata)
 values
