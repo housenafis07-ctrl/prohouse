@@ -71,7 +71,12 @@ export async function POST(request: Request) {
     .select('id,product_code,listing_id,quantity,unit_price_uzs')
     .eq('order_id', paymentOrderId).eq('product_code', 'instagram_reels_single').maybeSingle()
   if (paidItemError) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_ITEM_LOOKUP_FAILED' }, { status: 500 })
-  if (!paidItem || paidItem.listing_id !== listingId || Number(paidOrder.subtotal_uzs) !== 1000 || Number(paidItem.unit_price_uzs) !== 1000) {
+  const paidQuantity = Number(paidItem?.quantity || 0)
+  const paidUnitPrice = Number(paidItem?.unit_price_uzs || 0)
+  const paidSubtotal = Number(paidOrder.subtotal_uzs || 0)
+  if (!paidItem || paidItem.listing_id !== listingId || paidQuantity !== 1 ||
+      !Number.isSafeInteger(paidUnitPrice) || paidUnitPrice <= 0 ||
+      !Number.isSafeInteger(paidSubtotal) || paidSubtotal !== paidUnitPrice * paidQuantity) {
     return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_MISMATCH' }, { status: 409 })
   }
   const { data: existingDraft } = await db.from('instagram_content_drafts')
