@@ -25,9 +25,12 @@ test('customer content drafts are private to their owner and moderation-only',()
  assert.match(route,/targeting/)
 })
 
-test('Target age range is validated for adults and capped at 65',()=>{
- assert.match(route,/ageMin < 18/)
- assert.match(route,/ageMax > 65/)
+test('Housing Target stores location-only selection with adult/all-gender defaults',()=>{
+ assert.match(route,/locationScope/)
+ assert.match(route,/TARGET_LOCATION_REQUIRED/)
+ assert.match(route,/minAge: 18/)
+ assert.match(route,/gender: 'all'/)
+ assert.match(route,/specialAdCategory: 'HOUSING'/)
 })
 
 test('customer UI can select listing photos, render local Reels, edit copy and submit for review',()=>{
