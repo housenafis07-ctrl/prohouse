@@ -10,31 +10,6 @@ on conflict (code) do update set
   name=excluded.name,name_ru=excluded.name_ru,description=excluded.description,
   description_ru=excluded.description_ru,price_uzs=excluded.price_uzs,
   metadata=coalesce(public.monetization_products.metadata,'{}'::jsonb) || excluded.metadata;
-
-
-create table if not exists public.instagram_music_library (
-  id uuid primary key default gen_random_uuid(),
-  title text not null check (length(trim(title)) between 1 and 120),
-  mood text not null check (mood in ('calm','modern','premium','dynamic')),
-  audio_url text not null,
-  mime_type text not null default 'audio/mpeg',
-  source_name text not null,
-  source_url text not null,
-  license_name text not null,
-  license_url text not null,
-  commercial_use_confirmed boolean not null default false,
-  active boolean not null default false,
-  sort_order integer not null default 0,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now(),
-  constraint instagram_music_license_required check (commercial_use_confirmed = false or (length(trim(license_name)) > 0 and length(trim(license_url)) > 0))
-);
-create index if not exists instagram_music_library_active_mood_idx
-  on public.instagram_music_library (mood, sort_order) where active = true;
-alter table public.instagram_music_library enable row level security;
-revoke all on public.instagram_music_library from anon, authenticated;
-grant select, insert, update, delete on public.instagram_music_library to service_role;
-
 -- Add the creative fee to the existing 1/3/7-day packages.
 create or replace function public.admin_update_instagram_promotion_pricing(
   p_daily_budget_usd numeric,
