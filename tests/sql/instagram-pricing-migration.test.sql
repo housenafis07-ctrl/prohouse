@@ -240,9 +240,6 @@ create schema if not exists storage;
 
 \ir ../../supabase/migrations/20261227160000_instagram_music_wallet_reels.sql
 
-insert into public.monetization_products(code,name,name_ru,description,description_ru,price_uzs,duration_days,product_type,audience,unit,quantity,active,metadata)
-values ('instagram_reels_single','Instagram Reels','Instagram Reels','Reels creation','Reels creation',99000,0,'advertising','all','piece',1,true,'{}'::jsonb);
-
 update public.wallet_accounts set balance=200000 where id='33333333-3333-4333-8333-333333333333';
 
 do $test$
