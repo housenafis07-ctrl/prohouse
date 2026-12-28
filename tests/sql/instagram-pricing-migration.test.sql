@@ -18,6 +18,12 @@ create table auth.users (
 
 insert into auth.users(id) values ('11111111-1111-4111-8111-111111111111');
 
+create schema if not exists storage;
+create table storage.buckets (
+  id text primary key, name text not null, public boolean not null default false,
+  file_size_limit bigint, allowed_mime_types text[]
+);
+
 create table public.monetization_products (
   code text primary key,
   name text not null,
@@ -51,6 +57,16 @@ create table public.monetization_price_audit (
 );
 
 \ir ../../supabase/migrations/20261213125017_add_instagram_promotion_pricing.sql
+\\ir ./../supabase/migrations/20261227110000_instagram_licensed_music_library.sql
+\\ir ./../supabase/migrations/20261227140000_instagram_reels_pricing_and_music.sql
+
+do $$
+begin
+  if to_regclass('public.instagram_music_tracks') is null then raise exception 'CANONICAL_MUSIC_TABLE_MISSING'; end if;
+  if to_regclass('public.instagram_music_library') is not null then raise exception 'DUPLICATE_MUSIC_TABLE_MUST_NOT_EXIST'; end if;
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='instagram_music_tracks' and column_name='updated_at') then raise exception 'MUSIC_TRACK_UPDATED_AT_MISSING'; end if;
+end $$;
+
 
 do $$
 declare
