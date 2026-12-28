@@ -40,11 +40,14 @@ test('customer UI can select listing photos, render local Reels, edit copy and s
  assert.match(page,/Hashtaglar/)
 })
 
-test('customer UI exposes Target city, gender and age settings and displays moderation status',()=>{
- assert.match(page,/Reels \+ Target/)
- assert.match(page,/Q\(e\.target\.value\)/)
- assert.match(page,/ageMin/)
- assert.match(page,/gender/)
+test('customer UI exposes country, region, city and district Target scope and housing defaults',()=>{
+ assert.match(page,/Reels \\+ Target/)
+ assert.match(page,/Butun O‘zbekiston/)
+ assert.match(page,/Viloyat/)
+ assert.match(page,/Shahar/)
+ assert.match(page,/Tuman/)
+ assert.match(page,/minAge:18/)
+ assert.match(page,/gender:'all'/)
  assert.match(page,/Mening kontent buyurtmalarim/)
  assert.match(page,/changes_requested/)
 })
