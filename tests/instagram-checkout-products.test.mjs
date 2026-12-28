@@ -41,3 +41,12 @@ test('organic Reels moderation accepts the actual paid catalog amount, not a har
   assert.match(draftsApi, /paidSubtotal !== paidUnitPrice \* paidQuantity/)
   assert.doesNotMatch(draftsApi, /subtotal_uzs\) !== 1000|unit_price_uzs\) !== 1000/)
 })
+
+test('Reels headline stays concise while preserving room count and sale or rent intent', () => {
+  const generateApi = readFileSync('app/api/account/instagram-content-drafts/generate/route.ts', 'utf8')
+  const renderer = readFileSync('lib/meta/instagram-reel-renderer.ts', 'utf8')
+  assert.match(generateApi, /Target 35–60 characters, maximum 65/)
+  assert.match(generateApi, /numbersPreserved && intentPreserved/)
+  assert.ok(renderer.includes('880, 86, 2'))
+  assert.ok(!renderer.includes('880, 68, 3'))
+})

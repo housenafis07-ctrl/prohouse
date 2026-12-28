@@ -170,7 +170,7 @@ export async function POST(request: Request) {
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model: process.env.OPENAI_MODEL || 'gpt-6',
-          instructions: `Translate/adapt this real-estate listing headline into the requested language: ${languageInstruction} Preserve the meaning and all numbers exactly. Return only one short headline, no quotation marks.`,
+          instructions: `Write a concise real-estate Reel headline in the requested language: ${languageInstruction} Target 35–60 characters, maximum 65. Keep the essential facts: location, room count/property type, and whether it is for sale or rent. Never drop a room-count number or change sale/rent intent. Remove filler if needed, but keep the district/city name. Return one natural, clear headline only, no quotes.`,
           input: language === 'ru' ? (clean(listing.title_ru, 180) || clean(listing.title, 180) || 'RoyalHouse real-estate listing') : clean(listing.title, 180) || 'RoyalHouse real-estate listing',
           max_output_tokens: 80,
         }),
@@ -180,9 +180,17 @@ export async function POST(request: Request) {
       if (titleResponse.ok) {
         const payload = await titleResponse.json()
         const output = extractOutputText(payload)
+        const sourceTitle = language === 'ru' ? (clean(listing.title_ru, 180) || clean(listing.title, 180)) : clean(listing.title, 180)
         const numberTokens = (value: string) => value.match(/\\d+(?:[.,]\\d+)?/g) || []
-        const allowed = new Set(numberTokens(clean(listing.title, 180)).map((x: string) => x.replace(',', '.')))
-        if (output && output.length <= 90 && numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))) headline = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output
+        const sourceLower = sourceTitle.toLocaleLowerCase()
+        const outputLower = (output || '').toLocaleLowerCase()
+        const saleIntent = /sotil|прода|sale/.test(sourceLower)
+        const rentIntent = /ijara|arenda|аренд|сда[её]тся/.test(sourceLower)
+        const numbersPreserved = numberTokens(sourceTitle).every((x: string) => numberTokens(output).some((y: string) => y.replace(',', '.') === x.replace(',', '.')))
+        const intentPreserved = (!saleIntent || /sotil|прода|sale/.test(outputLower)) && (!rentIntent || /ijara|arenda|аренд|сда[её]тся/.test(outputLower))
+        if (output && output.length <= 65 && numbersPreserved && intentPreserved) headline = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output
+        else if (sourceTitle.length > 65) headline = [clean(listing.district || listing.city, 35), numberTokens(sourceTitle)[0] ? numberTokens(sourceTitle)[0] + ' xonali' : '', saleIntent ? 'kvartira sotiladi' : rentIntent ? 'ijaraga beriladi' : ''].filter(Boolean).join(' ')
+        else headline = sourceTitle;
       }
     } catch (error) {
       console.error('[instagram-copy] headline translation failed', error)
