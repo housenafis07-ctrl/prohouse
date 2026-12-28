@@ -125,3 +125,6 @@ jobs:
       - name: Apply Instagram content-drafts migration and verify constraints, RLS and grants
         run: psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-content-drafts-migration.test.sql
 
+      - name: Apply private customer Reels storage migration and verify bucket restrictions
+        run: psql -v ON_ERROR_STOP=1 -f tests/sql/instagram-content-storage-migration.test.sql
+

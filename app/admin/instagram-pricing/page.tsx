@@ -39,7 +39,7 @@ export default function InstagramPricingPage(){
   const preview=useMemo(()=>{
     const d=Number(draft.dailyBudgetUsd),fx=Number(draft.fxRateUzs),m=Number(draft.markupMultiplier),step=Number(draft.roundingStepUzs)
     if(![d,fx,m,step].every(Number.isFinite)||d<2.5||fx<=0||m<1||step<=0)return []
-    return [1,3,7].map(days=>({days,price:Math.ceil((d*days*fx*m)/step)*step,media:d*days*fx}))
+    return [1,3,7].map(days=>({days,price:99000+Math.ceil((d*days*fx*m)/step)*step,media:d*days*fx}))
   },[draft])
 
   async function save(){

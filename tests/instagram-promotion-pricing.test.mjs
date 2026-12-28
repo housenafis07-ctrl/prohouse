@@ -35,7 +35,7 @@ test('Instagram sales switch is available only behind server-side Meta and sched
 test('Customer cabinet shows Instagram packages separately with final price only', () => {
   assert.match(catalog, /instagramProducts=useMemo/)
   assert.match(catalog, /ROYALHOUSE INSTAGRAM/)
-  assert.match(catalog, /E’loningizni Instagram’da reklama qiling/)
+  assert.match(catalog, /Instagram’da reklama va Reels/)
   assert.match(catalog, /money\(p\.price_uzs\)/)
   assert.match(catalog, /!p\.code\.startsWith\('instagram_listing_'\)/)
   assert.doesNotMatch(catalog, /markup_multiplier|markupMultiplier|Mijoz narxi|3× qoida|Media budjeti/)

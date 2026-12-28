@@ -77,6 +77,8 @@ export default function MonetizationCheckoutPage() {
   const [listings, setListings] = useState<Listing[]>([])
   const [productCode, setProductCode] = useState('')
   const [listingId, setListingId] = useState('')
+  const [targetScope, setTargetScope] = useState<'country'|'region'|'city'|'district'>('country')
+  const [targetLocation, setTargetLocation] = useState('Uzbekistan')
   const [scheduledAt, setScheduledAt] = useState('')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -129,6 +131,10 @@ export default function MonetizationCheckoutPage() {
       const requestedOrderId = params.get('orderId') || ''
       const requestedProduct = params.get('product') || ''
       const requestedListing = params.get('listingId') || ''
+      const requestedTargetScope = params.get('targetScope') || 'country'
+      const requestedTargetLocation = params.get('targetLocation') || 'Uzbekistan'
+      setTargetScope(['country','region','city','district'].includes(requestedTargetScope) ? requestedTargetScope as 'country'|'region'|'city'|'district' : 'country')
+      setTargetLocation(requestedTargetLocation)
       if (!requestedProduct && requestedListing && !requestedOrderId) {
         window.location.replace(`/account/monetization?listingId=${encodeURIComponent(requestedListing)}`)
         return
@@ -233,7 +239,7 @@ export default function MonetizationCheckoutPage() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, scheduledAt: scheduledAtIso, quantity: 1, idempotencyKey: crypto.randomUUID() }) })
+      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, scheduledAt: scheduledAtIso, quantity: 1, idempotencyKey: crypto.randomUUID(), targeting: product.code.startsWith('instagram_listing_') ? { locationScope: targetScope, locationName: targetScope === 'country' ? 'Uzbekistan' : targetLocation, minAge: 18, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data?.error || t('orderCreateFailed'))
       setOrder(data.order as Order)

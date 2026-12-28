@@ -16,6 +16,12 @@ export async function POST(request: NextRequest) {
     const listingId = typeof body.listingId === 'string' && body.listingId.trim() ? body.listingId.trim() : null
     const quantity = Number.isInteger(body.quantity) ? body.quantity : 1
     const scheduledAtInput = typeof body.scheduledAt === 'string' ? body.scheduledAt : null
+    const targetInput = body?.targeting && typeof body.targeting === 'object' ? body.targeting : null
+    const targetScope = ['country','region','city','district'].includes(String(targetInput?.locationScope)) ? String(targetInput?.locationScope) : 'country'
+    const targetLocation = targetScope === 'country' ? 'Uzbekistan' : String(targetInput?.locationName || '').trim().slice(0,100)
+    if (/^instagram_listing_(1|3|7)d$/.test(productCode) && targetScope !== 'country' && !targetLocation) {
+      return NextResponse.json({ error: 'TARGET_LOCATION_REQUIRED' }, { status: 400 })
+    }
     const idempotencyKey = typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
       ? body.idempotencyKey.trim().slice(0, 128)
       : crypto.randomUUID()
@@ -50,6 +56,21 @@ export async function POST(request: NextRequest) {
       if (product.product_type === 'advertising' ? listing.status !== 'active' : !['active', 'moderation'].includes(listing.status)) {
         return NextResponse.json({ error: 'LISTING_NOT_PROMOTABLE' }, { status: 400 })
       }
+    }
+
+    if (/^instagram_listing_(1|3|7)d$/.test(productCode)) {
+      const { data: item, error: itemError } = await admin.from('monetization_order_items')
+        .select('id,metadata').eq('order_id', orderId).eq('product_code', productCode).maybeSingle()
+      if (itemError) throw itemError
+      if (!item) return NextResponse.json({ error: 'ORDER_ITEM_NOT_FOUND' }, { status: 500 })
+      const { error: targetError } = await admin.from('monetization_order_items').update({ metadata: {
+        ...(item.metadata || {}), instagram_targeting: {
+          location_scope: targetScope, location_name: targetLocation,
+          min_age: 18, gender: 'all', publisher_platform: 'instagram',
+          placements: ['stream','story','reels'], special_ad_category: 'HOUSING',
+        },
+      } }).eq('id', item.id).eq('order_id', orderId)
+      if (targetError) throw targetError
     }
 
     if (productCode === 'telegram_channel_post' && scheduledAtInput) {

@@ -25,7 +25,8 @@ export default function InstagramContentStudioPage() {
   const [error,setError] = useState('')
   const [saved,setSaved] = useState<{id:string;status:string}|null>(null)
   const [reviewing,setReviewing] = useState(false)
-  const [drafts,setDrafts] = useState<Array<{id:string;listing_id:string;status:string;format:string;creative:Record<string,string>;created_at:string;listing:{title:string|null}|null}>>([])
+  const [publishingId,setPublishingId] = useState<string|null>(null)
+  const [drafts,setDrafts] = useState<Array<{id:string;listing_id:string;status:string;format:string;creative:Record<string,string>;created_at:string;listing:{title:string|null}|null;renderedVideoUrl?:string|null}>>([])
   const [queueLoading,setQueueLoading] = useState(false)
   const [mp4Url,setMp4Url] = useState('')
   const [rendering,setRendering] = useState(false)
@@ -84,6 +85,18 @@ export default function InstagramContentStudioPage() {
       await loadDraftQueue()
     } catch(e) { setError(e instanceof Error?e.message:'Xatolik') }
     finally { setReviewing(false) }
+  }
+
+  async function publishApprovedReel(draftId:string) {
+    setPublishingId(draftId);setError('')
+    try {
+      const response=await fetch('/api/admin/instagram-content-studio/publish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({draftId})})
+      const result=await response.json().catch(()=>({}))
+      if(!response.ok) throw new Error(result.detail||result.error||'Instagram Reels nashr qilinmadi')
+      await loadDraftQueue()
+      setError(result.publication?.permalink?'Reels @royal.houseuz profiliga joylandi: '+result.publication.permalink:'Reels nashr qilindi.')
+    } catch(e) { setError(e instanceof Error?e.message:'Nashr qilishda xatolik') }
+    finally { setPublishingId(null) }
   }
 
   async function reviewQueueDraft(draftId:string, action:'approve'|'request_changes'|'reject') {
@@ -155,7 +168,7 @@ export default function InstagramContentStudioPage() {
   return <main className="min-h-screen bg-slate-50 text-slate-950">
     <header className="border-b bg-white"><div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-4">
       <Link href="/admin/instagram-promotions" className="text-sm font-bold text-emerald-700">← Instagram buyurtmalari</Link>
-      <h1 className="text-lg font-black">Instagram kontent studiyasi</h1><span className="text-xs text-slate-500">Admin</span>
+      <h1 className="text-lg font-black">Instagram kontent studiyasi</h1><Link href="/admin/instagram-music" className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Musiqa kutubxonasi</Link><span className="text-xs text-slate-500">Admin</span>
     </div></header>
     <div className="mx-auto max-w-7xl px-4 py-7">
       <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">
@@ -177,8 +190,8 @@ export default function InstagramContentStudioPage() {
       <section className="mb-5 rounded-2xl border bg-white p-5">
         <div className="flex items-center justify-between"><h2 className="font-black">Kontent moderatsiyasi</h2><button onClick={()=>void loadDraftQueue()} className="text-xs font-bold text-fuchsia-800">Yangilash</button></div>
         {queueLoading?<p className="mt-3 text-sm text-slate-500">Navbat yuklanmoqda…</p>:!drafts.length?<p className="mt-3 text-sm text-slate-500">Hozircha qoralamalar yo‘q.</p>:<div className="mt-3 space-y-2">{drafts.map(draft=><div key={draft.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3">
-          <div><p className="text-sm font-bold">{draft.listing?.title||draft.listing_id}</p><p className="text-xs text-slate-500">{draft.format} · {draft.status} · {new Date(draft.created_at).toLocaleString('uz-UZ')}</p><p className="text-xs">{draft.creative?.headline||''}</p></div>
-          {draft.status==='pending_review'&&<div className="flex gap-2"><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Tasdiqlash</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'request_changes')} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Tuzatishga</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'reject')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">Rad etish</button></div>}
+          <div><p className="text-sm font-bold">{draft.listing?.title||draft.listing_id}</p><p className="text-xs text-slate-500">{draft.format} · {draft.status} · {new Date(draft.created_at).toLocaleString('uz-UZ')}</p><p className="text-xs">{draft.creative?.headline||''}</p>{draft.creative?.serviceType==='reels_target'&&<p className="mt-1 text-xs text-fuchsia-800">Target: {draft.creative?.targeting?.locationScope==='country'?'Butun O‘zbekiston':draft.creative?.targeting?.locationName||'Hudud ko‘rsatilmagan'} · 18+ · barcha jinslar · Instagram Feed / Stories / Reels</p>}{draft.renderedVideoUrl&&<video src={draft.renderedVideoUrl} controls playsInline className="mt-2 max-h-48 rounded-lg bg-black" />}</div>
+          <div className="flex flex-wrap gap-2">{draft.status==='pending_review'&&<><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'approve')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Tasdiqlash</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'request_changes')} className="rounded-lg border px-3 py-2 text-xs font-bold disabled:opacity-50">Tuzatishga</button><button disabled={reviewing} onClick={()=>void reviewQueueDraft(draft.id,'reject')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">Rad etish</button></>}{draft.status==='approved'&&draft.format==='reel_storyboard'&&<button disabled={publishingId===draft.id} onClick={()=>void publishApprovedReel(draft.id)} className="rounded-lg bg-fuchsia-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{publishingId===draft.id?'Instagram’ga yuborilmoqda…':'@royal.houseuz profiliga nashr qilish'}</button>}{draft.creative?.instagramPublication?.status==='published'&&<span className="rounded-lg bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">Instagram’da joylangan</span>}</div>
         </div>)}</div>}
       </section>
       {listing&&<div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">

@@ -18,6 +18,12 @@ create table auth.users (
 
 insert into auth.users(id) values ('11111111-1111-4111-8111-111111111111');
 
+create schema if not exists storage;
+create table storage.buckets (
+  id text primary key, name text not null, public boolean not null default false,
+  file_size_limit bigint, allowed_mime_types text[]
+);
+
 create table public.monetization_products (
   code text primary key,
   name text not null,
@@ -51,6 +57,16 @@ create table public.monetization_price_audit (
 );
 
 \ir ../../supabase/migrations/20261213125017_add_instagram_promotion_pricing.sql
+\ir ../../supabase/migrations/20261227110000_instagram_licensed_music_library.sql
+\ir ../../supabase/migrations/20261227140000_instagram_reels_pricing_and_music.sql
+
+do $$
+begin
+  if to_regclass('public.instagram_music_tracks') is null then raise exception 'CANONICAL_MUSIC_TABLE_MISSING'; end if;
+  if to_regclass('public.instagram_music_library') is not null then raise exception 'DUPLICATE_MUSIC_TABLE_MUST_NOT_EXIST'; end if;
+  if not exists (select 1 from information_schema.columns where table_schema='public' and table_name='instagram_music_tracks' and column_name='updated_at') then raise exception 'MUSIC_TRACK_UPDATED_AT_MISSING'; end if;
+end $$;
+
 
 do $$
 declare
@@ -76,15 +92,15 @@ begin
 
   select price_uzs, active into v_price, v_active
   from public.monetization_products where code = 'instagram_listing_1d';
-  if v_price <> 91000 or v_active then raise exception 'Unexpected 1-day package result: price %, active %', v_price, v_active; end if;
+  if v_price <> 190000 or v_active then raise exception 'Unexpected 1-day package result: price %, active %', v_price, v_active; end if;
 
   select price_uzs, active into v_price, v_active
   from public.monetization_products where code = 'instagram_listing_3d';
-  if v_price <> 273000 or v_active then raise exception 'Unexpected 3-day package result: price %, active %', v_price, v_active; end if;
+  if v_price <> 372000 or v_active then raise exception 'Unexpected 3-day package result: price %, active %', v_price, v_active; end if;
 
   select price_uzs, active into v_price, v_active
   from public.monetization_products where code = 'instagram_listing_7d';
-  if v_price <> 636000 or v_active then raise exception 'Unexpected 7-day package result: price %, active %', v_price, v_active; end if;
+  if v_price <> 735000 or v_active then raise exception 'Unexpected 7-day package result: price %, active %', v_price, v_active; end if;
 
   select sales_enabled into v_sales_enabled
   from public.instagram_promotion_pricing where id = true;
@@ -111,13 +127,14 @@ select 'Instagram pricing migration test passed' as result;
 -- Minimal disposable fixture for the RoyalHouse wallet checkout extension.
 -- It models only the columns consumed by the additive wallet migration.
 create table public.monetization_orders (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id),
   status text not null,
   provider text not null,
   subtotal_uzs numeric(18,2) not null,
   currency text not null default 'UZS',
   provider_order_id text,
+  idempotency_key text,
   updated_at timestamptz not null default now()
 );
 create table public.wallet_accounts (
@@ -169,6 +186,7 @@ values ('44444444-4444-4444-8444-444444444444','instagram_listing_1d','22222222-
 
 \ir ../../supabase/migrations/20261219134205_allow_instagram_wallet_payments.sql
 
+
 do $$
 declare
   v_result jsonb;
@@ -213,3 +231,37 @@ begin
 end $$;
 
 select 'Instagram wallet payment migration test passed' as result;
+
+create table public.profiles (id uuid primary key references auth.users(id), account_type text not null);
+insert into public.profiles(id,account_type) values ('11111111-1111-4111-8111-111111111111','individual');
+create table public.realtor_profiles (user_id uuid primary key references auth.users(id), verification_status text);
+create schema if not exists storage;
+
+
+\ir ../../supabase/migrations/20261227160000_instagram_music_wallet_reels.sql
+
+update public.wallet_accounts set balance=200000 where id='33333333-3333-4333-8333-333333333333';
+
+do $test$
+declare
+  v_order uuid;
+  v_result jsonb;
+  v_balance numeric;
+begin
+  v_order := public.create_monetization_order_for_account(
+    '11111111-1111-4111-8111-111111111111',
+    'instagram_reels_single',
+    '22222222-2222-4222-8222-222222222222',
+    1,
+    'reels-wallet-test-001'
+  );
+  v_result := public.pay_monetization_order_from_wallet(v_order,'11111111-1111-4111-8111-111111111111');
+  if not (v_result->>'paid')::boolean then raise exception 'Reels wallet payment failed: %',v_result; end if;
+  select balance into v_balance from public.wallet_accounts where id='33333333-3333-4333-8333-333333333333';
+  if v_balance <> 101000 then raise exception 'Unexpected balance after Reels debit: %',v_balance; end if;
+  if to_regclass('public.instagram_music_tracks') is null then raise exception 'Music catalog table was not created'; end if;
+  if not exists(select 1 from storage.buckets where id='instagram-music-library' and public=false) then raise exception 'Music bucket must be private'; end if;
+end;
+$test$;
+
+select 'Instagram Reels wallet and music migration test passed' as result;

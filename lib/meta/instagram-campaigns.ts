@@ -14,6 +14,7 @@ type Campaign = {
   meta_adset_id: string | null
   meta_creative_id: string | null
   meta_ad_id: string | null
+  targeting?: { location_scope?: string; location_name?: string } | null
 }
 
 const GRAPH_VERSION = process.env.META_GRAPH_API_VERSION?.trim() || 'v27.0'
@@ -51,6 +52,35 @@ async function graphPost(path: string, token: string, fields: Record<string, str
   return String(payload.id)
 }
 
+
+async function resolveInstagramHousingGeo(targeting: Campaign['targeting'], token: string) {
+  const scope = targeting?.location_scope || 'country'
+  if (scope === 'country') return { countries: ['UZ'] }
+  const name = String(targeting?.location_name || '').trim()
+  if (!name || !['region','city','district'].includes(scope)) throw new Error('INSTAGRAM_TARGET_LOCATION_INVALID')
+  const locationType = scope === 'district' ? 'subcity' : scope
+  const params = new URLSearchParams({
+    type: 'adgeolocation',
+    location_types: JSON.stringify([locationType]),
+    q: name,
+    country_code: 'UZ',
+    limit: '25',
+    access_token: token,
+  })
+  const response = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/search?${params.toString()}`, {
+    cache: 'no-store', signal: AbortSignal.timeout(15000),
+  })
+  const payload = await response.json().catch(() => ({}))
+  if (!response.ok || payload?.error) throw new Error('META_GEOLOCATION_LOOKUP_FAILED')
+  const normalize = (value: string) => value.normalize('NFKD').replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase().replace(/[^a-z0-9а-яёўқғҳ]+/gi, ' ').trim()
+  const wanted = normalize(name)
+  const rows = Array.isArray(payload?.data) ? payload.data : []
+  const exact = rows.find((item: any) => normalize(String(item.name || '')) === wanted && String(item.country_code || '').toUpperCase() === 'UZ')
+  if (!exact?.key) throw new Error('META_TARGET_LOCATION_NOT_FOUND: ' + name)
+  if (scope === 'region') return { regions: [{ key: String(exact.key) }] }
+  if (scope === 'city') return { cities: [{ key: String(exact.key) }] }
+  return { subcities: [{ key: String(exact.key) }] }
+}
 
 async function saveMetaId(db: Db, campaignId: string, column: string, value: string, table: 'instagram_ad_campaigns' | 'instagram_ad_test_runs') {
   const allowed = new Set(['meta_campaign_id','meta_adset_id','meta_creative_id','meta_ad_id'])
@@ -164,9 +194,11 @@ export async function preparePausedInstagramAd(
       start_time: startsAt.toISOString(),
       end_time: endsAt.toISOString(),
       targeting: JSON.stringify({
-        geo_locations: { countries: ['UZ'] },
+        geo_locations: await resolveInstagramHousingGeo(campaign.targeting, token),
         publisher_platforms: ['instagram'],
         instagram_positions: ['stream', 'story', 'reels'],
+        // HOUSING is a Special Ad Category: Meta controls age/gender eligibility.
+        // Do not send restrictive age or gender fields; the effective audience is 18+ and all genders.
       }),
       status: 'PAUSED',
     }, 'adset')

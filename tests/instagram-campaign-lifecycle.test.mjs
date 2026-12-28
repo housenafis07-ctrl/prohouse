@@ -70,3 +70,14 @@ test('Meta link creative uses the documented picture URL field without calling a
   assert.doesNotMatch(meta, /graphUploadImage|\/adimages|image_hash: imageHash/)
   assert.doesNotMatch(meta, /link_data: \{[\s\S]{0,240}?image_url:/)
 })
+
+
+test('Meta campaign targeting uses exact Uzbekistan geo lookup and Instagram-only placements for HOUSING',()=>{
+ assert.match(meta,/resolveInstagramHousingGeo/)
+ assert.match(meta,/type: 'adgeolocation'/)
+ assert.match(meta,/subcity/)
+ assert.match(meta,/publisher_platforms: \['instagram'\]/)
+ assert.match(meta,/instagram_positions: \['stream', 'story', 'reels'\]/)
+ assert.match(meta,/HOUSING is a Special Ad Category/)
+ assert.doesNotMatch(meta,/age_min:|age_max:|genders:/)
+})

@@ -16,7 +16,7 @@ export async function GET() {
 
   // RoyalHouse runs ads from its own configured Page and Instagram identity.
   // Customers never connect personal Pages, so pages_show_list is not required.
-  const requiredPermissions = ['ads_management', 'ads_read', 'business_management', 'instagram_basic']
+  const requiredPermissions = ['ads_management', 'ads_read', 'business_management', 'instagram_basic', 'instagram_content_publish']
   const granted = new Set(permissions.permissions.filter(item => item.status === 'granted').map(item => item.permission))
   const permissionChecks = requiredPermissions.map(permission => ({ permission, granted: granted.has(permission) }))
 
