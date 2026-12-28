@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   const caption = String(body?.caption || '').trim()
   const hashtags = Array.isArray(body?.hashtags) ? body.hashtags.map((x: unknown) => String(x).replace(/^#/, '').trim()).filter(Boolean).slice(0, 5) : []
   const cta = String(body?.cta || 'Batafsil').trim()
-  const serviceType = body?.serviceType === 'reels_target' ? 'reels_target' : 'reels'
+  const serviceType = 'reels'
   const selectedVideoId = typeof body?.selectedVideoId === 'string' ? body.selectedVideoId : null
   const targeting = body?.targeting && typeof body.targeting === 'object' ? body.targeting : {}
   const audioInput = body?.audio && typeof body.audio === 'object' ? body.audio : {}
