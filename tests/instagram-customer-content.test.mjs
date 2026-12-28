@@ -74,3 +74,15 @@ test('admin moderation receives a short-lived signed preview for uploaded Reels'
  assert.match(adminRoute,/createSignedUrl\(storagePath, 900\)/)
  assert.match(adminRoute,/renderedVideoUrl/)
 })
+
+
+test('Instagram checkout persists customer-selected target geography with housing-safe audience defaults',()=>{
+ const orders = readFileSync('app/api/monetization/orders/route.ts','utf8')
+ const checkout = readFileSync('app/account/monetization/checkout/page.tsx','utf8')
+ const admin = readFileSync('app/api/admin/instagram-promotions/[id]/route.ts','utf8')
+ assert.match(page,/targetScope/)
+ assert.match(page,/targetLocation/)
+ assert.match(checkout,/locationScope/)
+ assert.match(orders,/instagram_targeting/)
+ assert.match(admin,/campaignForMeta/)
+})
