@@ -41,7 +41,7 @@ test('customer UI can select listing photos, render local Reels, edit copy and s
 })
 
 test('customer UI exposes country, region, city and district Target scope and housing defaults',()=>{
- assert.match(page,/Reels \\+ Target/)
+ assert.match(page,/Reels \+ Target/)
  assert.match(page,/Butun O‘zbekiston/)
  assert.match(page,/Viloyat/)
  assert.match(page,/Shahar/)
