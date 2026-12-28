@@ -28,6 +28,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (campaignError) return NextResponse.json({ error: 'CAMPAIGN_LOOKUP_FAILED' }, { status: 500 })
   if (!campaign) return NextResponse.json({ error: 'CAMPAIGN_NOT_FOUND' }, { status: 404 })
 
+  const { data: orderItem, error: orderItemError } = await db.from('monetization_order_items')
+    .select('metadata').eq('id', campaign.order_item_id).maybeSingle()
+  if (orderItemError || !orderItem) return NextResponse.json({ error: 'CAMPAIGN_ORDER_TARGET_LOOKUP_FAILED' }, { status: 500 })
+  const storedTarget = orderItem.metadata?.instagram_targeting || null
+  const campaignForMeta = { ...campaign, targeting: storedTarget }
+
   if (action === 'approve') {
     if (campaign.status !== 'paid_pending_review') return NextResponse.json({ error: 'CAMPAIGN_NOT_AWAITING_REVIEW' }, { status: 409 })
     const { data: order, error: orderError } = await db.from('monetization_orders')
@@ -74,7 +80,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!claimed) return NextResponse.json({ error: 'CAMPAIGN_ALREADY_CLAIMED' }, { status: 409 })
 
   try {
-    const result = await preparePausedInstagramAd(db, campaign)
+    const result = await preparePausedInstagramAd(db, campaignForMeta)
     await db.from('instagram_ad_campaign_events').insert({
       campaign_id: id, actor_user_id: admin.user.id, event_type: 'prepared_paused',
       details: { meta_ad_id: result.metaAdId, starts_at: result.startsAt, ends_at: result.endsAt },
