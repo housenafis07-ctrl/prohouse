@@ -40,7 +40,7 @@ test('PAUSED test storage is isolated from customer campaigns and unavailable to
 test('real-estate listing campaigns declare the Housing Special Ad Category', () => {
   assert.match(campaignHelper, /special_ad_categories: JSON\.stringify\(\['HOUSING'\]\)/)
   assert.match(campaignHelper, /special_ad_category_country: JSON\.stringify\(\['UZ'\]\)/)
-  assert.match(campaignHelper, /geo_locations: \{ countries: \['UZ'\] \}/)
+  assert.match(campaignHelper, /resolveInstagramHousingGeo\(campaign\.targeting, token\)/)
   assert.doesNotMatch(campaignHelper, /age_min:\s*18/)
   assert.match(campaignHelper, /\}, 'campaign'\)/)
   assert.match(campaignHelper, /error\.error_subcode/)
