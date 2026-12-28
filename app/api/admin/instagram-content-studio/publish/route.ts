@@ -53,10 +53,21 @@ export async function POST(request: Request) {
 
   const db = serviceClient()
   const { data: draft, error: draftError } = await db.from('instagram_content_drafts')
-    .select('id,listing_id,created_by,status,format,media_kind,creative')
+    .select('id,listing_id,created_by,status,format,media_kind,creative,payment_order_id')
     .eq('id', draftId).maybeSingle()
   if (draftError || !draft) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_FOUND' }, { status: 404 })
   if (draft.status !== 'approved') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_APPROVED' }, { status: 409 })
+  if (!draft.payment_order_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_REQUIRED' }, { status: 402 })
+  const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
+    .select('id,status,subtotal_uzs,user_id').eq('id', draft.payment_order_id).maybeSingle()
+  if (paidOrderError || !paidOrder || paidOrder.status !== 'paid' || paidOrder.user_id !== draft.created_by || Number(paidOrder.subtotal_uzs) !== 1000) {
+    return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_NOT_CONFIRMED' }, { status: 402 })
+  }
+  const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
+    .select('product_code,listing_id').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle()
+  if (paidItemError || !paidItem || paidItem.listing_id !== draft.listing_id) {
+    return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
+  }
   if (draft.format !== 'reel_storyboard') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_IS_NOT_REEL' }, { status: 409 })
 
   const { data: listing, error: listingError } = await db.from('listings')
