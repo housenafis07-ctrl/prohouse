@@ -41,3 +41,12 @@ test('organic Reels moderation accepts the actual paid catalog amount, not a har
   assert.match(draftsApi, /paidSubtotal !== paidUnitPrice \* paidQuantity/)
   assert.doesNotMatch(draftsApi, /subtotal_uzs\) !== 1000|unit_price_uzs\) !== 1000/)
 })
+
+test('Uzbek Reels headline preserves the full source listing title and renderer fits up to three lines', () => {
+  const generateApi = readFileSync('app/api/account/instagram-content-drafts/generate/route.ts', 'utf8')
+  const renderer = readFileSync('lib/meta/instagram-reel-renderer.ts', 'utf8')
+  assert.match(generateApi, /Uzbek Reels headlines preserve the original listing title verbatim/)
+  assert.match(generateApi, /language === 'ru'\) headline = output/)
+  assert.match(renderer, /880, 68, 3\)/)
+  assert.doesNotMatch(renderer, /880, 86, 2\)/)
+})
