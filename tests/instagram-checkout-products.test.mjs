@@ -24,7 +24,8 @@ test('1, 3 and 7 day Instagram target packages are purchasable after migration',
   }
   assert.match(productMigration, /set sales_enabled = true/)
   assert.match(productMigration, /active = true/)
-  assert.match(productMigration, /ceil\(/)
+  assert.doesNotMatch(productMigration, /set\s+price_uzs\s*=/i)
+  assert.match(productMigration, /do not alter price_uzs/i)
 })
 
 test('paid target campaign remains under admin moderation before activation', () => {
