@@ -1,4 +1,7 @@
 import test from 'node:test'
+import { readFileSync } from 'node:fs'
+
+const source = readFileSync('lib/meta/instagram-campaigns.ts', 'utf8')
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
@@ -69,4 +72,15 @@ test('Meta link creative uses the documented picture URL field without calling a
   assert.match(meta, /link_data: \{[\s\S]*?picture: imageUrl/)
   assert.doesNotMatch(meta, /graphUploadImage|\/adimages|image_hash: imageHash/)
   assert.doesNotMatch(meta, /link_data: \{[\s\S]{0,240}?image_url:/)
+})
+
+
+test('Meta campaign targeting uses exact Uzbekistan geo lookup and Instagram-only placements for HOUSING',()=>{
+ assert.match(source,/resolveInstagramHousingGeo/)
+ assert.match(source,/type: 'adgeolocation'/)
+ assert.match(source,/subcity/)
+ assert.match(source,/publisher_platforms: \['instagram'\]/)
+ assert.match(source,/instagram_positions: \['stream', 'story', 'reels'\]/)
+ assert.match(source,/HOUSING is a Special Ad Category/)
+ assert.doesNotMatch(source,/age_min:|age_max:|genders:/)
 })
