@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     if (productError) return NextResponse.json({ error: 'PRODUCT_LOOKUP_FAILED' }, { status: 500 })
     if (!product) return NextResponse.json({ error: 'PRODUCT_NOT_AVAILABLE' }, { status: 400 })
 
-    const listingRequired = ['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '')
+    const listingRequired = ['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || productCode === 'instagram_reels_single'
     if (listingRequired && !listingId) {
       return NextResponse.json({ error: 'LISTING_REQUIRED' }, { status: 400 })
     }
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
         .maybeSingle()
       if (listingError) return NextResponse.json({ error: 'LISTING_CHECK_FAILED' }, { status: 500 })
       if (!listing) return NextResponse.json({ error: 'LISTING_NOT_OWNED' }, { status: 400 })
-      if (product.product_type === 'advertising' ? listing.status !== 'active' : !['active', 'moderation'].includes(listing.status)) {
+      if (product.product_type === 'advertising' || productCode === 'instagram_reels_single' ? listing.status !== 'active' : !['active', 'moderation'].includes(listing.status)) {
         return NextResponse.json({ error: 'LISTING_NOT_PROMOTABLE' }, { status: 400 })
       }
     }
