@@ -58,7 +58,26 @@ export async function POST(request: Request) {
   if (serviceType === 'reels_target' && locationScope !== 'country' && !locationName) {
     return NextResponse.json({ error: 'TARGET_LOCATION_REQUIRED' }, { status: 400 })
   }
+  const paymentOrderId = String(body?.paymentOrderId || '').trim()
+  if (!UUID.test(paymentOrderId)) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_REQUIRED' }, { status: 402 })
+
   const db = serviceClient()
+  const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
+    .select('id,user_id,status,provider,subtotal_uzs')
+    .eq('id', paymentOrderId).eq('user_id', userId).eq('status', 'paid').maybeSingle()
+  if (paidOrderError) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_LOOKUP_FAILED' }, { status: 500 })
+  if (!paidOrder) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_NOT_CONFIRMED' }, { status: 402 })
+  const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
+    .select('id,product_code,listing_id,quantity,unit_price_uzs')
+    .eq('order_id', paymentOrderId).eq('product_code', 'instagram_reels_single').maybeSingle()
+  if (paidItemError) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_ITEM_LOOKUP_FAILED' }, { status: 500 })
+  if (!paidItem || paidItem.listing_id !== listingId || Number(paidOrder.subtotal_uzs) !== 1000 || Number(paidItem.unit_price_uzs) !== 1000) {
+    return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_MISMATCH' }, { status: 409 })
+  }
+  const { data: existingDraft } = await db.from('instagram_content_drafts')
+    .select('id,status,created_at').eq('payment_order_id', paymentOrderId).maybeSingle()
+  if (existingDraft) return NextResponse.json({ ok: true, draft: existingDraft, alreadySubmitted: true }, { status: 200 })
+
   const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
     db.from('listings').select('id,owner_id,status,primary_image_url').eq('id', listingId).eq('owner_id', userId).maybeSingle(),
     db.from('listing_images').select('image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(8),
@@ -77,6 +96,7 @@ export async function POST(request: Request) {
   const { data: draft, error } = await db.from('instagram_content_drafts').insert({
     listing_id: listingId,
     created_by: userId,
+    payment_order_id: paymentOrderId,
     status: 'pending_review',
     format,
     media_kind: 'photo_slideshow',
