@@ -12,6 +12,7 @@ create table if not exists public.instagram_music_tracks (
   active boolean not null default false,
   created_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
   check (commercial_use_confirmed = true)
 );
 alter table public.instagram_music_tracks enable row level security;
