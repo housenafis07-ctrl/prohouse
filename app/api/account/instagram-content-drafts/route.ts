@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   const audioInput = body?.audio && typeof body.audio === 'object' ? body.audio : {}
   const audio = { musicFileName: typeof audioInput.musicFileName === 'string' ? audioInput.musicFileName.slice(0, 180) : null, musicGenre: ['calm','modern','premium','dynamic'].includes(String(audioInput.musicGenre)) ? String(audioInput.musicGenre) : 'calm', musicVolume: Math.max(0, Math.min(100, Number(audioInput.musicVolume ?? 22))), originalAudioVolume: Math.max(0, Math.min(100, Number(audioInput.originalAudioVolume ?? 0))), musicRightsConfirmed: audioInput.musicRightsConfirmed === true }
   if (!UUID.test(listingId) || !FORMATS.has(format)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_INPUT' }, { status: 400 })
-  if (!headline || headline.length > 90 || caption.length > 1800 || cta.length > 32 || !selectedMedia.length || selectedMedia.some(id => !/^([0-7]|primary)$/.test(id))) {
+  if (!headline || headline.length > 90 || caption.length > 1800 || cta.length > 32 || (!selectedMedia.length && !selectedVideoId) || selectedMedia.some(id => !/^([0-7]|primary)$/.test(id))) {
     return NextResponse.json({ error: 'INVALID_INSTAGRAM_CREATIVE_FIELDS' }, { status: 400 })
   }
   const locationScope = ['country','region','city','district'].includes(String(targeting.locationScope)) ? String(targeting.locationScope) : 'country'
