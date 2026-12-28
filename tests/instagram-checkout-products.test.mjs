@@ -15,7 +15,8 @@ test('paid organic Reels checkout returns to the paid order and moderation flow'
   assert.match(instagramPage, /paymentOrderId/)
   assert.match(instagramPage, /To‘lov qilingan Reelsni Moderatsiyaga yuborish|Moderatsiyaga yuborish/)
   assert.match(ordersApi, /productCode === 'instagram_reels_single'/)
-  assert.match(reelsMigration, /'instagram_reels_single'.*1000/s)\n  assert.doesNotMatch(reelsMigration, /price_uzs=1000/i)
+  assert.match(reelsMigration, /'instagram_reels_single'.*1000/s)
+  assert.doesNotMatch(reelsMigration, /price_uzs=1000/i)
 })
 
 test('1, 3 and 7 day Instagram target packages are purchasable after migration', () => {
