@@ -204,7 +204,7 @@ export default function MonetizationCheckoutPage() {
     return () => { stopped = true; window.clearInterval(timer) }
   }, [order?.id, order?.status, publication?.campaignStatus])
   const product = useMemo(() => products.find((item) => item.code === productCode) || null, [products, productCode])
-  const needsListing = !!product && ['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || product.code === 'instagram_reels_single'
+  const needsListing = !!product && (['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || product.code === 'instagram_reels_single')
 
   const filteredListings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
