@@ -238,10 +238,10 @@ export async function renderInstagramReel(options: RenderOptions): Promise<Blob>
         ctx.shadowBlur = 16
         // Fit the complete listing headline into up to three lines so key sale details
         // (rooms, property type and sale/rent status) are not silently clipped.
-        if (style === 'modern') ctx.font = '900 58px Arial, sans-serif'
-        else if (style === 'editorial') ctx.font = 'italic 700 60px Georgia, serif'
-        else ctx.font = '900 60px Georgia, serif'
-        drawWrappedText(ctx, localizeText(options.headline || 'RoyalHouse e’loni', language), 94, 1260, 880, 68, 3)
+        if (style === 'modern') ctx.font = '900 62px Arial, sans-serif'
+        else if (style === 'editorial') ctx.font = 'italic 700 64px Georgia, serif'
+        else ctx.font = '900 64px Georgia, serif'
+        drawWrappedText(ctx, localizeText(options.headline || 'RoyalHouse e’loni', language), 94, 1280, 880, 86, 2)
         ctx.restore()
 
         // Location pill
