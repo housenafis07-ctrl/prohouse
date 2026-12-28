@@ -353,19 +353,20 @@ export default function MonetizationCheckoutPage() {
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-2xl text-white">✓</div>
             <div className="min-w-0">
               <h2 className="text-xl font-black text-emerald-950">{lang === 'ru' ? 'Оплата успешно завершена' : 'To‘lov muvaffaqiyatli amalga oshirildi!'}</h2>
-              <p className="mt-2 text-sm leading-6 text-emerald-900">{lang === 'ru' ? 'Ваше объявление будет опубликовано в выбранное время в Telegram-канале @Royal_house_uz.' : 'E’loningiz tanlangan vaqtda @Royal_house_uz Telegram kanalida joylashtiriladi.'}</p>
+              {productCode === 'instagram_reels_single' ? <p className="mt-2 text-sm leading-6 text-emerald-900">Organik Reels xizmati to‘lovi tasdiqlandi. Endi Reels materiallarini tayyorlab, admin moderatsiyasiga yuboring. Pullik target reklama yoqilmaydi.</p> : /^instagram_listing_(1|3|7)d$/.test(productCode) ? <p className="mt-2 text-sm leading-6 text-emerald-900">Reels + Target buyurtmangiz to‘lovi qabul qilindi. Kampaniya admin moderatsiyasini kutmoqda; tasdiqlanmaguncha reklama PAUSED holatida qoladi va mablag‘ sarflanmaydi.</p> : <p className="mt-2 text-sm leading-6 text-emerald-900">{lang === 'ru' ? 'Ваше объявление будет опубликовано в выбранное время в Telegram-канале @Royal_house_uz.' : 'E’loningiz tanlangan vaqtda @Royal_house_uz Telegram kanalida joylashtiriladi.'}</p>}
             </div>
           </div>
-          <div className="mt-5 grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2">
+          {productCode !== 'instagram_reels_single' && !/^instagram_listing_(1|3|7)d$/.test(productCode) && <><div className="mt-5 grid gap-3 rounded-2xl bg-white p-4 sm:grid-cols-2">
             <div><div className="text-xs font-bold text-slate-500">{lang === 'ru' ? 'Объявление' : 'E’lon'}</div><div className="mt-1 font-bold text-slate-900">{publication?.listingTitle || selectedListing?.title || (lang === 'ru' ? 'Ваше объявление' : 'Sizning e’loningiz')}</div></div>
             <div><div className="text-xs font-bold text-slate-500">{lang === 'ru' ? 'Время публикации' : 'Joylashtirish vaqti'}</div><div className="mt-1 font-bold text-slate-900">{publication?.scheduledAt ? new Intl.DateTimeFormat(lang === 'ru' ? 'ru-RU' : 'uz-UZ', { timeZone: 'Asia/Tashkent', dateStyle: 'medium', timeStyle: 'short' }).format(new Date(publication.scheduledAt)) : (lang === 'ru' ? 'Сразу после оплаты' : 'To‘lovdan so‘ng imkon qadar tez')}</div></div>
             <div className="sm:col-span-2"><div className="text-xs font-bold text-slate-500">{lang === 'ru' ? 'Статус публикации' : 'Joylashtirish holati'}</div><div className="mt-1 font-bold text-emerald-800">{publication?.campaignStatus === 'sent' ? (lang === 'ru' ? 'Опубликовано в канале' : 'Kanalga joylashtirildi') : publication?.campaignStatus === 'failed' ? (lang === 'ru' ? 'Ошибка отправки — проверяется администратором' : 'Yuborishda xatolik — administrator tekshirmoqda') : (lang === 'ru' ? 'Запланировано — ожидает публикации' : 'Rejalashtirildi — navbatda')}</div></div>
-          </div>
-          <div className="mt-4 flex flex-wrap gap-3">
+          </div><div className="mt-4 flex flex-wrap gap-3">
             <a href={publication?.channelUrl || 'https://t.me/royal_house_uz'} target="_blank" rel="noreferrer" className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-black text-white">{lang === 'ru' ? 'Открыть Telegram-канал' : 'Telegram kanalni ochish'}</a>
             <Link href="/account/listings" className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-black text-emerald-900">{lang === 'ru' ? 'Мои объявления' : 'E’lonlarim'}</Link>
-          </div>
-        <div className="mt-5">{productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)} className="block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}</div></section>}
+          </div></>}
+          {productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}
+          {/^(instagram_listing_(1|3|7)d)$/.test(productCode) && <Link href="/account/monetization/instagram" className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Instagram buyurtmalari va moderatsiya holatini ko‘rish →</Link>}
+        </section>}
 
         {needsListing ? <section className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_360px]">
           <div className="rounded-[2rem] bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-7">
