@@ -16,6 +16,7 @@ test('paid organic Reels checkout returns to the paid order and moderation flow'
   assert.match(instagramPage, /To‘lov qilingan Reelsni Moderatsiyaga yuborish|Moderatsiyaga yuborish/)
   assert.match(ordersApi, /productCode === 'instagram_reels_single'/)
   assert.match(reelsMigration, /'instagram_reels_single'.*1000/s)
+  assert.doesNotMatch(reelsMigration, /price_uzs=1000/i)
 })
 
 test('1, 3 and 7 day Instagram target packages are purchasable after migration', () => {
@@ -33,4 +34,10 @@ test('paid target campaign remains under admin moderation before activation', ()
   assert.match(checkout, /PAUSED holatida qoladi/)
   assert.match(productMigration, /admin_approval_only/)
   assert.match(campaignMigration, /paid_pending_review/)
+})
+
+test('organic Reels moderation accepts the actual paid catalog amount, not a hardcoded test price', () => {
+  const draftsApi = readFileSync('app/api/account/instagram-content-drafts/route.ts', 'utf8')
+  assert.match(draftsApi, /paidSubtotal !== paidUnitPrice \* paidQuantity/)
+  assert.doesNotMatch(draftsApi, /subtotal_uzs\) !== 1000|unit_price_uzs\) !== 1000/)
 })
