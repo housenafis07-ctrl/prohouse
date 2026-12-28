@@ -61,7 +61,7 @@ do $orders$
 declare v_def text;
 begin
   select pg_get_functiondef('public.create_monetization_order_for_account(uuid,text,uuid,integer,text)'::regprocedure) into v_def;
-  if position('advertising'',''content' in v_def) = 0 then
+  if position('instagram_reels_single' in v_def) = 0 then
     v_def := replace(v_def,
       $old$p.product_type in ('top','up','bump','highlight','premium','advertising') and p_listing_id is null$old$,
       $new$p.product_type in ('top','up','bump','highlight','premium','advertising','content') and p_listing_id is null$new$);
@@ -80,7 +80,7 @@ do $activation$
 declare v_def text;
 begin
   select pg_get_functiondef('public.activate_monetization_order(uuid)'::regprocedure) into v_def;
-  if position('extra_listing'',''content' in v_def) = 0 then
+  if position($old$when p.product_type = 'extra_listing' then null$old$ in v_def) > 0 then
     v_def := replace(v_def,
       $old$when p.product_type = 'extra_listing' then null$old$,
       $new$when p.product_type in ('extra_listing','content') then null$new$);
