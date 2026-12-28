@@ -53,11 +53,10 @@ export async function POST(request: Request) {
   if (!headline || headline.length > 90 || caption.length > 1800 || cta.length > 32 || !selectedMedia.length || selectedMedia.some(id => !/^([0-7]|primary)$/.test(id))) {
     return NextResponse.json({ error: 'INVALID_INSTAGRAM_CREATIVE_FIELDS' }, { status: 400 })
   }
-  const city = String(targeting.city || '').trim().slice(0, 80)
-  const ageMin = Number(targeting.ageMin || 18)
-  const ageMax = Number(targeting.ageMax || 65)
-  if (serviceType === 'reels_target' && (!Number.isInteger(ageMin) || !Number.isInteger(ageMax) || ageMin < 18 || ageMax > 65 || ageMin > ageMax)) {
-    return NextResponse.json({ error: 'INVALID_TARGETING_AGE_RANGE' }, { status: 400 })
+  const locationScope = ['country','region','city','district'].includes(String(targeting.locationScope)) ? String(targeting.locationScope) : 'country'
+  const locationName = locationScope === 'country' ? 'Uzbekistan' : String(targeting.locationName || '').trim().slice(0, 100)
+  if (serviceType === 'reels_target' && locationScope !== 'country' && !locationName) {
+    return NextResponse.json({ error: 'TARGET_LOCATION_REQUIRED' }, { status: 400 })
   }
   const db = serviceClient()
   const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
@@ -86,7 +85,7 @@ export async function POST(request: Request) {
       headline, caption, cta, hashtags, version: 1, selectedVideoId,
       serviceType,
       audio,
-      targeting: serviceType === 'reels_target' ? { city, ageMin, ageMax, gender: ['all','male','female'].includes(String(targeting.gender)) ? String(targeting.gender) : 'all' } : null,
+      targeting: serviceType === 'reels_target' ? { locationScope, locationName, minAge: 18, maxAge: null, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null,
       customerSubmittedAt: new Date().toISOString(),
     },
   }).select('id,status,created_at').single()
