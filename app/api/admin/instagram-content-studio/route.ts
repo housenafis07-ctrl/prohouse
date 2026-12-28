@@ -173,6 +173,19 @@ export async function PATCH(request: Request) {
   }
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'changes_requested'
   const db = serviceClient()
+  const { data: existingDraft, error: existingDraftError } = await db.from('instagram_content_drafts')
+    .select('id,payment_order_id').eq('id', draftId).maybeSingle()
+  if (existingDraftError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LOOKUP_FAILED' }, { status: 500 })
+  if (!existingDraft?.payment_order_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_REQUIRED' }, { status: 402 })
+  const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
+    .select('id,status,user_id,subtotal_uzs').eq('id', existingDraft.payment_order_id).maybeSingle()
+  if (paidOrderError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_LOOKUP_FAILED' }, { status: 500 })
+  if (!paidOrder || paidOrder.status !== 'paid' || Number(paidOrder.subtotal_uzs) !== 1000) {
+    return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_NOT_CONFIRMED' }, { status: 402 })
+  }
+  const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
+    .select('product_code,listing_id').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle()
+  if (paidItemError || !paidItem) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
   const { data, error: updateError } = await db.from('instagram_content_drafts')
     .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', draftId).eq('status', 'pending_review')
