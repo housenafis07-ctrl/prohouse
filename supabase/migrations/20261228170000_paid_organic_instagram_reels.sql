@@ -9,7 +9,7 @@ alter table public.monetization_products
   add constraint monetization_products_product_type_check
     check (product_type is null or product_type = any(array['extra_listing','top','up','highlight','premium','subscription','lead_package','advertising','content']::text[])),
   add constraint monetization_products_duration_days_check
-    check ((product_type = 'content' and duration_days is null) or duration_days > 0),
+    check (duration_days > 0),
   add constraint monetization_products_unit_check
     check (unit = any(array['one','day','listing','credit','month','lead','reel']::text[]));
 
@@ -19,11 +19,11 @@ values
   ('instagram_reels_single','Organik Instagram Reels joylashtirish','Органическая публикация Instagram Reels',
    'Bitta e’lon uchun Reels tayyorlash, moderatsiya va RoyalHouse Instagram sahifasida organik nashr.',
    'Подготовка одного Reels, модерация и органическая публикация в Instagram RoyalHouse.',
-   1000,null,0,'Organic Reels','content','all','reel',1,true,
+   1000,1,0,'Organic Reels','content','all','reel',1,true,
    jsonb_build_object('channel','instagram','publication_type','organic','paid_ads',false,'moderation_required',true))
 on conflict (code) do update
 set name=excluded.name,name_ru=excluded.name_ru,description=excluded.description,
-    description_ru=excluded.description_ru,price_uzs=1000,duration_days=null,
+    description_ru=excluded.description_ru,price_uzs=1000,duration_days=1,
     product_type='content',audience='all',unit='reel',quantity=1,active=true,
     metadata=coalesce(public.monetization_products.metadata,'{}'::jsonb) ||
       jsonb_build_object('channel','instagram','publication_type','organic','paid_ads',false,'moderation_required',true),
