@@ -52,4 +52,36 @@ begin
   end if;
 end $$;
 
+
+-- Organic Reels requires an active owned listing at the database RPC boundary too.
+do $
+declare v_def text;
+begin
+  select pg_get_functiondef('public.create_monetization_order_for_account(uuid,text,uuid,integer,text)'::regprocedure) into v_def;
+  if position("p.product_type = 'content'" in v_def) = 0 then
+    v_def := replace(v_def,
+      $old$p.product_type in ('top','up','bump','highlight','premium','advertising') and p_listing_id is null$old$,
+      $new$p.product_type in ('top','up','bump','highlight','premium','advertising','content') and p_listing_id is null$new$);
+    v_def := replace(v_def,
+      $old$if p.product_type = 'advertising' then
+      if v_listing_status <> 'active' then raise exception 'LISTING_NOT_PURCHASABLE'; end if;$old$,
+      $new$if p.product_type in ('advertising','content') then
+      if v_listing_status <> 'active' then raise exception 'LISTING_NOT_PURCHASABLE'; end if;$new$);
+    execute v_def;
+  end if;
+end $;
+
+-- Content entitlements are permanent service receipts, not one-day promotions.
+do $
+declare v_def text;
+begin
+  select pg_get_functiondef('public.activate_monetization_order(uuid)'::regprocedure) into v_def;
+  if position("p.product_type in ('extra_listing','content')" in v_def) = 0 then
+    v_def := replace(v_def,
+      $old$when p.product_type = 'extra_listing' then null$old$,
+      $new$when p.product_type in ('extra_listing','content') then null$new$);
+    execute v_def;
+  end if;
+end $;
+
 commit;
