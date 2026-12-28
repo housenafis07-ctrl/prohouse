@@ -182,7 +182,9 @@ export async function POST(request: Request) {
         const output = extractOutputText(payload)
         const numberTokens = (value: string) => value.match(/\\d+(?:[.,]\\d+)?/g) || []
         const allowed = new Set(numberTokens(clean(listing.title, 180)).map((x: string) => x.replace(',', '.')))
-        if (output && output.length <= 90 && numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.')))) headline = language === 'uz-cyrl' ? toUzbekCyrillic(output) : output
+        if (output && output.length <= 90 && numberTokens(output).every((x: string) => allowed.has(x.replace(',', '.'))) && language === 'ru') headline = output
+        // Uzbek Reels headlines preserve the original listing title verbatim; AI shortening
+        // can silently drop material facts such as room count or "sotiladi".
       }
     } catch (error) {
       console.error('[instagram-copy] headline translation failed', error)
