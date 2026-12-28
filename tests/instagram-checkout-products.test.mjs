@@ -7,6 +7,7 @@ const instagramPage = readFileSync('app/account/monetization/instagram/page.tsx'
 const ordersApi = readFileSync('app/api/monetization/orders/route.ts', 'utf8')
 const productMigration = readFileSync('supabase/migrations/20261228180000_enable_instagram_checkout_products.sql', 'utf8')
 const reelsMigration = readFileSync('supabase/migrations/20261228170000_paid_organic_instagram_reels.sql', 'utf8')
+const campaignMigration = readFileSync('supabase/migrations/20261219134706_add_instagram_campaign_lifecycle.sql', 'utf8')
 
 test('paid organic Reels checkout returns to the paid order and moderation flow', () => {
   assert.match(checkout, /productCode === 'instagram_reels_single'.*paymentOrderId/s)
@@ -30,5 +31,5 @@ test('paid target campaign remains under admin moderation before activation', ()
   assert.match(checkout, /Kampaniya admin moderatsiyasini kutmoqda/)
   assert.match(checkout, /PAUSED holatida qoladi/)
   assert.match(productMigration, /admin_approval_only/)
-  assert.match(reelsMigration, /paid_pending_review/)
+  assert.match(campaignMigration, /paid_pending_review/)
 })
