@@ -34,8 +34,33 @@ begin
   if position('instagram_reels_single' in v_def) = 0 then
     v_def := replace(
       v_def,
-      "and product_code !~ '^instagram_listing_(1|3|7)d$'",
-      "and product_code !~ '^instagram_listing_(1|3|7)d$'\n      and product_code <> 'instagram_reels_single'"
+      $old$and product_code !~ '^instagram_listing_(1|3|7)d
+    );
+    v_def := replace(
+      v_def,
+      $old$then 'Monetizatsiya: Instagram reklama'$old$,
+      $new$then case when exists (select 1 from public.monetization_order_items where order_id = v_order.id and product_code = 'instagram_reels_single') then 'Organik Instagram Reels' else 'Monetizatsiya: Instagram reklama' end$new$
+    );
+    execute v_def;
+  end if;
+end $$;
+
+commit;
+$old$,
+      $new$and product_code !~ '^instagram_listing_(1|3|7)d
+    );
+    v_def := replace(
+      v_def,
+      "then 'Monetizatsiya: Instagram reklama'",
+      "then case when exists (select 1 from public.monetization_order_items where order_id = v_order.id and product_code = 'instagram_reels_single') then 'Organik Instagram Reels' else 'Monetizatsiya: Instagram reklama' end"
+    );
+    execute v_def;
+  end if;
+end $$;
+
+commit;
+
+      and product_code <> 'instagram_reels_single'$new$
     );
     v_def := replace(
       v_def,
