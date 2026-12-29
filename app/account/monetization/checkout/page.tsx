@@ -364,7 +364,7 @@ export default function MonetizationCheckoutPage() {
             <a href={publication?.channelUrl || 'https://t.me/royal_house_uz'} target="_blank" rel="noreferrer" className="rounded-xl bg-emerald-700 px-4 py-3 text-sm font-black text-white">{lang === 'ru' ? 'Открыть Telegram-канал' : 'Telegram kanalni ochish'}</a>
             <Link href="/account/listings" className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-black text-emerald-900">{lang === 'ru' ? 'Мои объявления' : 'E’lonlarim'}</Link>
           </div></>}
-          {productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}
+          {productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}
           {/^(instagram_listing_(1|3|7)d)$/.test(productCode) && <Link href="/account/monetization/instagram" className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Instagram buyurtmalari va moderatsiya holatini ko‘rish →</Link>}
         </section>}
 
