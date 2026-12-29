@@ -112,6 +112,8 @@ test('paid Reels draft stays out of moderation until MP4 upload succeeds',()=>{
  assert.match(page,/if\(!videoUrl\)\{E\('Moderatsiyaga yuborishdan oldin MP4 Reels videosini yarating\.'/)
  assert.match(customerMediaRoute,/status: 'pending_review'/)
  assert.match(customerMediaRoute,/payment_order_id/)
+ assert.match(adminRoute,/mediaReady: Boolean\(storagePath && signed\?\.signedUrl\)/)
+ assert.match(adminPage,/!draft\.mediaReady/)
  assert.match(page,/Reels videosi saqlandi va moderatsiya navbatiga yuborildi/)
 })
 
