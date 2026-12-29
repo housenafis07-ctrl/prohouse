@@ -101,3 +101,33 @@ test('Instagram targeting metadata is written only after the order RPC returns a
  const update=orderRoute.indexOf("from('monetization_order_items').update")
  assert.ok(rpc>=0 && update>rpc)
 })
+
+const customerMediaRoute = readFileSync('app/api/account/instagram-content-drafts/media/route.ts','utf8')
+const adminPublishRoute = readFileSync('app/api/admin/instagram-content-studio/publish/route.ts','utf8')
+const adminPage = readFileSync('app/admin/instagram-studio/page.tsx','utf8')
+const checkoutPage = readFileSync('app/account/monetization/checkout/page.tsx','utf8')
+
+test('paid Reels draft stays out of moderation until MP4 upload succeeds',()=>{
+ assert.match(route,/status: 'draft'/)
+ assert.match(page,/if\(!videoUrl\)\{E\('Moderatsiyaga yuborishdan oldin MP4 Reels videosini yarating\.'/)
+ assert.match(customerMediaRoute,/status: 'pending_review'/)
+ assert.match(customerMediaRoute,/payment_order_id/)
+ assert.match(page,/Reels videosi saqlandi va moderatsiya navbatiga yuborildi/)
+})
+
+test('checkout return restores the paid listing and payment order without selecting it again',()=>{
+ assert.match(checkoutPage,/&listingId=/)
+ assert.match(page,/params\.get\('listingId'\)/)
+ assert.match(page,/params\.get\('paymentOrderId'\)/)
+})
+
+test('moderation queue reports API failures instead of silently showing an empty queue',()=>{
+ assert.match(adminPage,/else \{ setDrafts\(\[\]\); setError\(result\.message\|\|result\.error\|\|'Moderatsiya navbati yuklanmadi'\) \}/)
+})
+
+test('moderation and publishing validate against the actual paid tariff, not a hard-coded test price',()=>{
+ assert.match(adminRoute,/Number\(paidOrder\.subtotal_uzs\) === Number\(paidItem\.unit_price_uzs\)/)
+ assert.match(adminPublishRoute,/Number\(paidOrder\.subtotal_uzs\) === Number\(paidItem\.unit_price_uzs\)/)
+ assert.doesNotMatch(adminRoute,/Number\(paidOrder\.subtotal_uzs\) !== 1000/)
+ assert.doesNotMatch(adminPublishRoute,/Number\(paidOrder\.subtotal_uzs\) !== 1000/)
+})
