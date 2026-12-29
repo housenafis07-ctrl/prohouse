@@ -155,7 +155,7 @@ test('customer MP4 uses signed direct-to-Storage upload instead of sending the v
  assert.match(customerMediaRoute,/storage\.from\(BUCKET\)\.list\(folder/)
  assert.doesNotMatch(customerMediaRoute,/request\.formData\(\)/)
  assert.match(page,/action:'prepare'/)
- assert.match(page,/fetch\(initData\.signedUrl,\{method:'POST'/)
+ assert.match(page,/uploadToSignedUrl\(initData\.path,initData\.token,blob/)
  assert.match(page,/action:'confirm'/)
  assert.doesNotMatch(page,/new FormData\(\)/)
 })
