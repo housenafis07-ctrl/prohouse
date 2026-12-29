@@ -249,9 +249,15 @@ export default function RegisterPage() {
     })
 
     try{
-      const response=await fetch('/api/auth/send-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:normalizedPhone})})
-      const data=await response.json()
-      if(!response.ok) throw new Error(data.error||t('SMS yuborilmadi','SMS не отправлено'))
+      const response=await fetch('/api/auth/send-code',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',body:JSON.stringify({phone:normalizedPhone})})
+      const responseText=await response.text()
+      let data:{error?:string;message?:string;testMode?:boolean}={}
+      try { data=responseText ? JSON.parse(responseText) : {} } catch {
+        throw new Error(response.status===504 || response.status===503
+          ? t('SMS serveri vaqtincha javob bermadi. Birozdan keyin qayta urinib ko‘ring.','Сервер SMS временно не ответил. Попробуйте позже.')
+          : t('Serverdan noto‘g‘ri javob keldi. Qayta urinib ko‘ring.','Сервер вернул некорректный ответ. Попробуйте ещё раз.'))
+      }
+      if(!response.ok) throw new Error(data.error||data.message||t('SMS yuborilmadi','SMS не отправлено'))
       setSent(true);setMessage(data.testMode?t('Google Play test rejimi faol. Play Console tekshiruv ko‘rsatmasidagi kodni kiriting.','Тестовый режим Google Play включён. Введите код из инструкций Play Console.') : t('SMS kodi yuborildi.','SMS-код отправлен.'))
       window.setTimeout(()=>otpInputRef.current?.focus(),50)
     }catch(e){
