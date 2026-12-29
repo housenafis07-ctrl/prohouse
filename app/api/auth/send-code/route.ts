@@ -56,6 +56,26 @@ function sleep(ms: number) {
   return new Promise(resolve => setTimeout(resolve, ms))
 }
 
+// Eskiz may occasionally accept TCP connections slowly from serverless regions.
+// Retry only transport failures and transient 5xx responses; never retry a
+// successful SMS send or a permanent 4xx response to avoid duplicate messages.
+async function fetchEskizWithRetry(url: string, init: RequestInit) {
+  let lastError: unknown
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch(url, { ...init, cache: 'no-store' })
+      if (response.status < 500 || attempt === 2) return response
+      await sleep(700 * (attempt + 1))
+    } catch (error) {
+      lastError = error
+      if (attempt === 2) break
+      await sleep(700 * (attempt + 1))
+    }
+  }
+  const cause = lastError instanceof Error ? lastError.message : 'network timeout'
+  throw new Error(`Eskiz SMS xizmatiga ulanib bo‘lmadi: ${cause}`)
+}
+
 async function eskizLogin() {
   const email = process.env.ESKIZ_EMAIL
   const password = process.env.ESKIZ_PASSWORD
@@ -66,7 +86,7 @@ async function eskizLogin() {
     body.append('email', email)
     body.append('password', password)
 
-    const response = await fetch(`${ESKIZ_BASE_URL}/api/auth/login`, {
+    const response = await fetchEskizWithRetry(`${ESKIZ_BASE_URL}/api/auth/login`, {
       method: 'POST',
       body,
       cache: 'no-store',
@@ -96,7 +116,7 @@ async function sendEskizSms(phone: string, message: string) {
     body.append('message', message)
     body.append('from', from)
 
-    const response = await fetch(`${ESKIZ_BASE_URL}/api/message/sms/send`, {
+    const response = await fetchEskizWithRetry(`${ESKIZ_BASE_URL}/api/message/sms/send`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body,
