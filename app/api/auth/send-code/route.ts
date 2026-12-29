@@ -61,19 +61,25 @@ function sleep(ms: number) {
 // successful SMS send or a permanent 4xx response to avoid duplicate messages.
 async function fetchEskizWithRetry(url: string, init: RequestInit) {
   let lastError: unknown
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // Bound each provider request so the Vercel function can always return JSON
+  // before its execution deadline instead of being terminated with plain text.
+  for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const response = await fetch(url, { ...init, cache: 'no-store' })
-      if (response.status < 500 || attempt === 2) return response
-      await sleep(700 * (attempt + 1))
+      const response = await fetch(url, {
+        ...init,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(5000),
+      })
+      if (response.status < 500 || attempt === 1) return response
+      await sleep(400)
     } catch (error) {
       lastError = error
-      if (attempt === 2) break
-      await sleep(700 * (attempt + 1))
+      if (attempt === 1) break
+      await sleep(400)
     }
   }
   const cause = lastError instanceof Error ? lastError.message : 'network timeout'
-  throw new Error(`Eskiz SMS xizmatiga ulanib bo‘lmadi: ${cause}`)
+  throw new Error(`Eskiz SMS xizmatiga ulanib bo‘lmadi (5 soniyalik ulanish vaqti tugadi): ${cause}`)
 }
 
 async function eskizLogin() {
@@ -92,7 +98,11 @@ async function eskizLogin() {
       cache: 'no-store',
     })
 
-    const data = await response.json().catch(() => null)
+    const responseText = await response.text()
+    let data: any = null
+    try { data = responseText ? JSON.parse(responseText) : null } catch {
+      throw new Error(`Eskiz login JSON bo‘lmagan javob qaytardi (HTTP ${response.status}).`)
+    }
     if (response.ok && data?.data?.token) return data.data.token as string
 
     if (isEskizTokenTimingError(data) && attempt === 0) {
@@ -123,7 +133,11 @@ async function sendEskizSms(phone: string, message: string) {
       cache: 'no-store',
     })
 
-    const data = await response.json().catch(() => null)
+    const responseText = await response.text()
+    let data: any = null
+    try { data = responseText ? JSON.parse(responseText) : null } catch {
+      throw new Error(`Eskiz SMS JSON bo‘lmagan javob qaytardi (HTTP ${response.status}).`)
+    }
     if (response.ok) return data
 
     if ((response.status === 401 || isEskizTokenTimingError(data)) && attempt < 2) {
