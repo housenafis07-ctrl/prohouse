@@ -18,9 +18,9 @@ test('customer cannot submit media outside their selected listing',()=>{
  assert.match(route,/selectedMedia\.some\(id => !validIds\.has\(id\)\)/)
 })
 
-test('customer content drafts are private to their owner and moderation-only',()=>{
+test('customer content drafts are private to their owner and start as unsubmitted drafts until MP4 upload',()=>{
  assert.match(route,/\.eq\('created_by', userId\)/)
- assert.match(route,/status: 'pending_review'/)
+ assert.match(route,/status: 'draft'/)
  assert.match(route,/serviceType/)
  assert.match(route,/targeting/)
 })
