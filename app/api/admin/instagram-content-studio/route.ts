@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   if (!listingId) {
     const { data: drafts, error: draftsError } = await db.from('instagram_content_drafts')
       .select('id,listing_id,status,format,media_kind,creative,admin_note,created_at,reviewed_at')
-      .order('created_at', { ascending: false }).limit(50)
+      .order('status', { ascending: true }).order('created_at', { ascending: false }).limit(100)
     if (draftSchemaUnavailable(draftsError)) return draftSchemaUnavailableResponse()
     if (draftsError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_QUEUE_LOOKUP_FAILED' }, { status: 500 })
     const ids = [...new Set((drafts || []).map(item => item.listing_id))]
