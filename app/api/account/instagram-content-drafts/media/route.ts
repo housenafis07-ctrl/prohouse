@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (file.type !== 'video/mp4' || file.size < 1 || file.size > MAX_BYTES) return NextResponse.json({ error: 'INVALID_REELS_MP4_FILE' }, { status: 413 })
   const db = serviceClient()
   const { data: draft, error: draftError } = await db.from('instagram_content_drafts')
-    .select('id,listing_id,created_by,status,creative')
+    .select('id,listing_id,created_by,status,creative,payment_order_id')
     .eq('id', draftId).eq('created_by', userId).maybeSingle()
   if (draftError || !draft) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_FOUND' }, { status: 404 })
   if (!['draft','pending_review'].includes(draft.status)) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_EDITABLE' }, { status: 409 })
