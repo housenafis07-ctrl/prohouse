@@ -79,10 +79,13 @@ export async function POST(request: Request) {
       !Number.isSafeInteger(paidSubtotal) || paidSubtotal !== paidUnitPrice * paidQuantity) {
     return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_MISMATCH' }, { status: 409 })
   }
+  const requestedDraftId = String(body?.draftId || '').trim()
+  if (requestedDraftId && !UUID.test(requestedDraftId)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_ID' }, { status: 400 })
   const { data: existingDraft, error: existingDraftError } = await db.from('instagram_content_drafts')
     .select('id,status,created_at,payment_order_id').eq('payment_order_id', paymentOrderId).eq('created_by', userId).maybeSingle()
   if (existingDraftError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LOOKUP_FAILED' }, { status: 500 })
   if (existingDraft) {
+    if (requestedDraftId && requestedDraftId !== existingDraft.id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
     if (existingDraft.status === 'pending_review' || existingDraft.status === 'approved') {
       return NextResponse.json({ ok: true, draft: existingDraft, alreadySubmitted: true }, { status: 200 })
     }
