@@ -151,7 +151,7 @@ test('MP4 upload endpoint accepts customer drafts returned by moderation for cor
 test('customer MP4 uses signed direct-to-Storage upload instead of sending the video through Vercel',()=>{
  assert.match(customerMediaRoute,/createSignedUploadUrl\(path, \{ upsert: true \}\)/)
  assert.match(customerMediaRoute,/action === 'prepare'/)
- assert.match(customerMediaRoute,/action === 'confirm'/)
+ assert.match(customerMediaRoute,/const expectedBytes = Number\(body\.bytes\)/)
  assert.match(customerMediaRoute,/storage\.from\(BUCKET\)\.list\(folder/)
  assert.doesNotMatch(customerMediaRoute,/request\.formData\(\)/)
  assert.match(page,/action:'prepare'/)
