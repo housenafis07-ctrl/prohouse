@@ -159,3 +159,9 @@ test('customer MP4 uses signed direct-to-Storage upload instead of sending the v
  assert.match(page,/action:'confirm'/)
  assert.doesNotMatch(page,/new FormData\(\)/)
 })
+
+test('signed MP4 upload uses the Supabase SDK so required authorization headers are attached',()=>{
+ assert.match(page,/createClient\(\)/)
+ assert.match(page,/uploadToSignedUrl\(initData\.path,initData\.token,blob/)
+ assert.doesNotMatch(page,/fetch\(initData\.signedUrl/)
+})
