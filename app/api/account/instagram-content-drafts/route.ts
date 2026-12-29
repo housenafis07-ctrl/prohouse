@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   const listingId = new URL(request.url).searchParams.get('listingId')
   const db = serviceClient()
   let query = db.from('instagram_content_drafts')
-    .select('id,listing_id,status,format,media_kind,selected_media,creative,admin_note,created_at,reviewed_at')
+    .select('id,listing_id,status,format,media_kind,selected_media,creative,admin_note,payment_order_id,created_at,reviewed_at')
     .eq('created_by', userId)
   if (listingId) {
     if (!UUID.test(listingId)) return NextResponse.json({ error: 'INVALID_LISTING_ID' }, { status: 400 })
@@ -79,9 +79,54 @@ export async function POST(request: Request) {
       !Number.isSafeInteger(paidSubtotal) || paidSubtotal !== paidUnitPrice * paidQuantity) {
     return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_MISMATCH' }, { status: 409 })
   }
-  const { data: existingDraft } = await db.from('instagram_content_drafts')
-    .select('id,status,created_at').eq('payment_order_id', paymentOrderId).maybeSingle()
-  if (existingDraft) return NextResponse.json({ ok: true, draft: existingDraft, alreadySubmitted: true }, { status: 200 })
+  const { data: existingDraft, error: existingDraftError } = await db.from('instagram_content_drafts')
+    .select('id,status,created_at,payment_order_id').eq('payment_order_id', paymentOrderId).eq('created_by', userId).maybeSingle()
+  if (existingDraftError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LOOKUP_FAILED' }, { status: 500 })
+  if (existingDraft) {
+    if (existingDraft.status === 'pending_review' || existingDraft.status === 'approved') {
+      return NextResponse.json({ ok: true, draft: existingDraft, alreadySubmitted: true }, { status: 200 })
+    }
+    if (!['draft', 'changes_requested'].includes(existingDraft.status)) {
+      return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_EDITABLE' }, { status: 409 })
+    }
+    const [{ data: ownedListing, error: ownedListingError }, { data: existingImages, error: existingImagesError }] = await Promise.all([
+      db.from('listings').select('id,owner_id,status,primary_image_url').eq('id', listingId).eq('owner_id', userId).maybeSingle(),
+      db.from('listing_images').select('image_url,sort_order').eq('listing_id', listingId).order('sort_order', { ascending: true }).limit(8),
+    ])
+    if (ownedListingError || existingImagesError) return NextResponse.json({ error: 'INSTAGRAM_LISTING_LOOKUP_FAILED' }, { status: 500 })
+    if (!ownedListing || ownedListing.status !== 'active') return NextResponse.json({ error: 'INSTAGRAM_LISTING_NOT_ELIGIBLE' }, { status: 409 })
+    const existingValidIds = new Set((existingImages || []).map((_, index) => String(index)))
+    if (!existingImages?.length && ownedListing.primary_image_url) existingValidIds.add('primary')
+    if (selectedMedia.some(id => !existingValidIds.has(id))) return NextResponse.json({ error: 'INSTAGRAM_MEDIA_NOT_IN_LISTING' }, { status: 400 })
+    if (selectedVideoId) {
+      if (!UUID.test(selectedVideoId)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_VIDEO_ID' }, { status: 400 })
+      const { data: video, error: videoError } = await db.from('listing_media').select('id')
+        .eq('id', selectedVideoId).eq('listing_id', listingId).eq('media_type', 'video').eq('status', 'ready').maybeSingle()
+      if (videoError || !video) return NextResponse.json({ error: 'INSTAGRAM_VIDEO_NOT_AVAILABLE' }, { status: 400 })
+    }
+    const { data: updatedDraft, error: updateError } = await db.from('instagram_content_drafts')
+      .update({
+        status: 'draft',
+        format,
+        media_kind: selectedVideoId ? 'video' : 'photo_slideshow',
+        selected_media: selectedMedia,
+        creative: {
+          headline, caption, cta, hashtags, version: 1, selectedVideoId, serviceType, audio,
+          targeting: null,
+          customerSubmittedAt: new Date().toISOString(),
+        },
+        admin_note: null,
+        reviewed_by: null,
+        reviewed_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', existingDraft.id).eq('created_by', userId)
+      .in('status', ['draft', 'changes_requested'])
+      .select('id,status,created_at').maybeSingle()
+    if (updateError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_UPDATE_FAILED' }, { status: 500 })
+    if (!updatedDraft) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_EDITABLE' }, { status: 409 })
+    return NextResponse.json({ ok: true, draft: updatedDraft, resubmission: true }, { status: 200, headers: { 'Cache-Control': 'no-store' } })
+  }
 
   const [{ data: listing, error: listingError }, { data: images, error: imagesError }] = await Promise.all([
     db.from('listings').select('id,owner_id,status,primary_image_url').eq('id', listingId).eq('owner_id', userId).maybeSingle(),
