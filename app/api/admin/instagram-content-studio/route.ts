@@ -30,7 +30,7 @@ export async function GET(request: Request) {
   if (!listingId) {
     const { data: drafts, error: draftsError } = await db.from('instagram_content_drafts')
       .select('id,listing_id,status,format,media_kind,creative,admin_note,created_at,reviewed_at')
-      .order('created_at', { ascending: false }).limit(50)
+      .order('status', { ascending: true }).order('created_at', { ascending: false }).limit(100)
     if (draftSchemaUnavailable(draftsError)) return draftSchemaUnavailableResponse()
     if (draftsError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_QUEUE_LOOKUP_FAILED' }, { status: 500 })
     const ids = [...new Set((drafts || []).map(item => item.listing_id))]
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
     const queue = await Promise.all((drafts || []).map(async item => {
       const storagePath = typeof item.creative?.renderedVideoPath === 'string' ? item.creative.renderedVideoPath : ''
       const { data: signed } = storagePath ? await db.storage.from('instagram-content').createSignedUrl(storagePath, 900) : { data: null }
-      return { ...item, renderedVideoUrl: signed?.signedUrl || null, listing: listingMap.get(item.listing_id) || null }
+      return { ...item, renderedVideoUrl: signed?.signedUrl || null, mediaReady: Boolean(storagePath && signed?.signedUrl), listing: listingMap.get(item.listing_id) || null }
     }))
     return NextResponse.json({ drafts: queue },
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
@@ -180,12 +180,15 @@ export async function PATCH(request: Request) {
   const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
     .select('id,status,user_id,subtotal_uzs').eq('id', existingDraft.payment_order_id).maybeSingle()
   if (paidOrderError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_LOOKUP_FAILED' }, { status: 500 })
-  if (!paidOrder || paidOrder.status !== 'paid' || paidOrder.user_id !== existingDraft.created_by || Number(paidOrder.subtotal_uzs) !== 1000) {
+  const { data: paidItem, error: paidItemError } = paidOrder ? await db.from('monetization_order_items')
+    .select('product_code,listing_id,quantity,unit_price_uzs').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle() : { data: null, error: null }
+  const validPaidAmount = !!paidOrder && !!paidItem && Number(paidItem.quantity) === 1 &&
+    Number.isSafeInteger(Number(paidItem.unit_price_uzs)) && Number(paidItem.unit_price_uzs) > 0 &&
+    Number(paidOrder.subtotal_uzs) === Number(paidItem.unit_price_uzs)
+  if (paidItemError || !paidOrder || paidOrder.status !== 'paid' || paidOrder.user_id !== existingDraft.created_by || !validPaidAmount) {
     return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_NOT_CONFIRMED' }, { status: 402 })
   }
-  const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
-    .select('product_code,listing_id').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle()
-  if (paidItemError || !paidItem || paidItem.listing_id !== existingDraft.listing_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
+  if (paidItem.listing_id !== existingDraft.listing_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
   const { data, error: updateError } = await db.from('instagram_content_drafts')
     .update({ status, admin_note: String(body?.note || '').slice(0, 1000) || null, reviewed_by: admin.user.id, reviewed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('id', draftId).eq('status', 'pending_review')

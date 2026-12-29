@@ -60,12 +60,15 @@ export async function POST(request: Request) {
   if (!draft.payment_order_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_REQUIRED' }, { status: 402 })
   const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
     .select('id,status,subtotal_uzs,user_id').eq('id', draft.payment_order_id).maybeSingle()
-  if (paidOrderError || !paidOrder || paidOrder.status !== 'paid' || paidOrder.user_id !== draft.created_by || Number(paidOrder.subtotal_uzs) !== 1000) {
+  const { data: paidItem, error: paidItemError } = paidOrder ? await db.from('monetization_order_items')
+    .select('product_code,listing_id,quantity,unit_price_uzs').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle() : { data: null, error: null }
+  const validPaidAmount = !!paidOrder && !!paidItem && Number(paidItem.quantity) === 1 &&
+    Number.isSafeInteger(Number(paidItem.unit_price_uzs)) && Number(paidItem.unit_price_uzs) > 0 &&
+    Number(paidOrder.subtotal_uzs) === Number(paidItem.unit_price_uzs)
+  if (paidOrderError || paidItemError || !paidOrder || paidOrder.status !== 'paid' || paidOrder.user_id !== draft.created_by || !validPaidAmount) {
     return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_NOT_CONFIRMED' }, { status: 402 })
   }
-  const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
-    .select('product_code,listing_id').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle()
-  if (paidItemError || !paidItem || paidItem.listing_id !== draft.listing_id) {
+  if (paidItem.listing_id !== draft.listing_id) {
     return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_MISMATCH' }, { status: 409 })
   }
   if (draft.format !== 'reel_storyboard') return NextResponse.json({ error: 'INSTAGRAM_DRAFT_IS_NOT_REEL' }, { status: 409 })

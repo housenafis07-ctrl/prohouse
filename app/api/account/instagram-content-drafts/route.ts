@@ -102,9 +102,9 @@ export async function POST(request: Request) {
     listing_id: listingId,
     created_by: userId,
     payment_order_id: paymentOrderId,
-    status: 'pending_review',
+    status: 'draft',
     format,
-    media_kind: 'photo_slideshow',
+    media_kind: selectedVideoId ? 'video' : 'photo_slideshow',
     selected_media: selectedMedia,
     creative: {
       headline, caption, cta, hashtags, version: 1, selectedVideoId,
