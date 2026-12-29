@@ -42,7 +42,7 @@ export async function GET(request: Request) {
     const queue = await Promise.all((drafts || []).map(async item => {
       const storagePath = typeof item.creative?.renderedVideoPath === 'string' ? item.creative.renderedVideoPath : ''
       const { data: signed } = storagePath ? await db.storage.from('instagram-content').createSignedUrl(storagePath, 900) : { data: null }
-      return { ...item, renderedVideoUrl: signed?.signedUrl || null, listing: listingMap.get(item.listing_id) || null }
+      return { ...item, renderedVideoUrl: signed?.signedUrl || null, mediaReady: Boolean(storagePath && signed?.signedUrl), listing: listingMap.get(item.listing_id) || null }
     }))
     return NextResponse.json({ drafts: queue },
       { headers: { 'Cache-Control': 'private, no-store, max-age=0' } })
