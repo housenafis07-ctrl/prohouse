@@ -147,3 +147,15 @@ test('MP4 upload endpoint accepts customer drafts returned by moderation for cor
  assert.match(customerMediaRoute,/\['draft','changes_requested','pending_review'\]/)
  assert.match(customerMediaRoute,/status: 'pending_review'/)
 })
+
+test('customer MP4 uses signed direct-to-Storage upload instead of sending the video through Vercel',()=>{
+ assert.match(customerMediaRoute,/createSignedUploadUrl\(path, \{ upsert: true \}\)/)
+ assert.match(customerMediaRoute,/action === 'prepare'/)
+ assert.match(customerMediaRoute,/action === 'confirm'/)
+ assert.match(customerMediaRoute,/storage\.from\(BUCKET\)\.list\(folder/)
+ assert.doesNotMatch(customerMediaRoute,/request\.formData\(\)/)
+ assert.match(page,/action:'prepare'/)
+ assert.match(page,/fetch\(initData\.signedUrl,\{method:'POST'/)
+ assert.match(page,/action:'confirm'/)
+ assert.doesNotMatch(page,/new FormData\(\)/)
+})
