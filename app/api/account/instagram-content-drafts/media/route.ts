@@ -22,7 +22,7 @@ export async function POST(request: Request) {
     .select('id,listing_id,created_by,status,creative,payment_order_id')
     .eq('id', draftId).eq('created_by', userId).maybeSingle()
   if (draftError || !draft) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_FOUND' }, { status: 404 })
-  if (!['draft','pending_review'].includes(draft.status)) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_EDITABLE' }, { status: 409 })
+  if (!['draft','changes_requested','pending_review'].includes(draft.status)) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_NOT_EDITABLE' }, { status: 409 })
   const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
     .select('id,user_id,status,subtotal_uzs').eq('id', (draft as any).payment_order_id || '').eq('user_id', userId).maybeSingle()
   if (paidOrderError || !paidOrder || paidOrder.status !== 'paid') return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_NOT_CONFIRMED' }, { status: 402 })

@@ -133,3 +133,17 @@ test('moderation and publishing validate against the actual paid tariff, not a h
  assert.doesNotMatch(adminRoute,/Number\(paidOrder\.subtotal_uzs\) !== 1000/)
  assert.doesNotMatch(adminPublishRoute,/Number\(paidOrder\.subtotal_uzs\) !== 1000/)
 })
+
+test('customer can reopen a returned paid Reels draft and resubmit it without creating a second order',()=>{
+ assert.match(route,/existingDraft\.status === 'pending_review' \|\| existingDraft\.status === 'approved'/)
+ assert.match(route,/\['draft', 'changes_requested'\]/)
+ assert.match(route,/requestedDraftId !== existingDraft\.id/)
+ assert.match(route,/status: 'draft'/)
+ assert.match(route,/payment_order_id/)
+ assert.match(page,/Tuzatish va MP4’ni qayta yuklash/)
+ assert.match(page,/Tuzatilgan Reels qayta moderatsiyaga yuborildi\. Qo‘shimcha to‘lov olinmadi\./)
+})
+test('MP4 upload endpoint accepts customer drafts returned by moderation for correction',()=>{
+ assert.match(customerMediaRoute,/\['draft','changes_requested','pending_review'\]/)
+ assert.match(customerMediaRoute,/status: 'pending_review'/)
+})
