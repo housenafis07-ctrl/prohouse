@@ -110,19 +110,35 @@ export async function POST(request: Request) {
 
     let ready = false
     let lastStatus = ''
-    for (let attempt = 0; attempt < 8; attempt++) {
+    // Meta may need longer than the previous fixed 8 x 3s polling window to
+    // finish transcoding a Reels video. Keep the wait bounded below the
+    // function's 60s execution limit and leave time for media_publish + save.
+    const processingDeadline = Date.now() + 32_000
+    while (Date.now() < processingDeadline) {
+      const remainingMs = processingDeadline - Date.now()
       const url = new URL(`https://graph.facebook.com/${VERSION}/${creationId}`)
       url.searchParams.set('fields', 'status_code,status')
       url.searchParams.set('access_token', token)
-      const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(15000) })
+      const response = await fetch(url, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(Math.min(8_000, Math.max(1_000, remainingMs))),
+      })
       const state = await response.json().catch(() => ({}))
-      if (!response.ok || state?.error) throw new Error('META_REELS_CONTAINER_STATUS_FAILED')
+      if (!response.ok || state?.error) {
+        const metaError = state?.error || {}
+        const code = Number(metaError.code)
+        const reason = String(metaError.message || 'Meta container status request failed').slice(0, 180)
+        throw new Error(`META_REELS_CONTAINER_STATUS_FAILED:${Number.isFinite(code) && code ? code + ':' : ''}${reason}`)
+      }
       lastStatus = String(state.status_code || state.status || '')
       if (lastStatus === 'FINISHED') { ready = true; break }
-      if (lastStatus === 'ERROR' || lastStatus === 'EXPIRED') throw new Error('META_REELS_CONTAINER_' + lastStatus)
-      await new Promise(resolve => setTimeout(resolve, 3000))
+      if (lastStatus === 'ERROR' || lastStatus === 'EXPIRED') {
+        throw new Error('META_REELS_CONTAINER_' + lastStatus)
+      }
+      const waitMs = Math.min(2500, Math.max(0, processingDeadline - Date.now()))
+      if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs))
     }
-    if (!ready) throw new Error('META_REELS_PROCESSING_TIMEOUT:' + lastStatus)
+    if (!ready) throw new Error('META_REELS_PROCESSING_TIMEOUT:' + (lastStatus || 'UNKNOWN'))
 
     const published = await graph(`${instagramId}/media_publish`, token, { creation_id: creationId })
     const mediaId = String(published.id || '')
