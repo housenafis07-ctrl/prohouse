@@ -22,7 +22,7 @@ begin
     insert into public.instagram_ad_campaigns
       (order_item_id,order_id,user_id,listing_id,duration_days,instagram_media_id,idempotency_key,status)
     values
-      (v_item.id,new.id,new.user_id,v_item.listing_id,p.duration_days,
+      (v_item.id,new.id,new.user_id,v_item.listing_id,v_item.duration_days,
        nullif(v_item.metadata->>'instagram_media_id',''),
        'instagram-order-item:'||v_item.id::text,'paid_pending_review')
     on conflict (order_item_id) do nothing;
