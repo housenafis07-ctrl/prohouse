@@ -22,6 +22,7 @@ test('published Reel selector is owner-scoped, approved-only, and deduplicates m
 test('existing Reel Target checkout carries the exact media ID without creating a new Reel draft', () => {
   assert.ok(targetPage.includes('instagramMediaId=${encodeURIComponent(reel.mediaId)}'))
   assert.match(checkout, /params\.get\('instagramMediaId'\)/)
+  assert.match(checkout, /instagramMediaId\s*\?\s*listings\.filter\(\(listing\)\s*=>\s*listing\.id\s*===\s*listingId\s*&&\s*listing\.status\s*===\s*'active'\)/)
   assert.match(checkout, /instagramMediaId: instagramMediaId \|\| null/)
   assert.match(checkout, /instagramMediaId \? '\/account\/monetization\/instagram\/target-existing'/)
   assert.match(ordersApi, /INSTAGRAM_PUBLISHED_REEL_NOT_OWNED/)
@@ -33,6 +34,13 @@ test('campaign worker uses Meta existing Instagram media creative when media ID 
   assert.match(campaignRoute, /attempt_count,instagram_media_id/)
   assert.match(campaigns, /source_instagram_media_id: campaign\.instagram_media_id/)
   assert.match(campaigns, /campaign\.instagram_media_id\s*\?/)
+})
+
+test('payment redirect restores purchased Instagram Target product from the order item', () => {
+  assert.ok(checkout.includes('Array.isArray(payload?.items) ? payload.items[0] : null'))
+  assert.ok(checkout.includes('purchasedItem?.product_code'))
+  assert.ok(checkout.includes('purchasedItem?.listing_id'))
+  assert.ok(checkout.includes('purchasedItem?.metadata?.instagram_media_id'))
 })
 
 test('existing Target package catalog prices are not rewritten by this migration', () => {
