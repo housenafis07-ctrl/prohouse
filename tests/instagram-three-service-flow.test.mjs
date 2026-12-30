@@ -36,3 +36,15 @@ test('admin content moderation validates the matching organic or Target payment 
   assert.match(adminStudioApi, /\.in\('product_code', expectedProducts\)/)
   assert.match(adminStudioApi, /paidOrder\.user_id !== existingDraft\.created_by/)
 })
+
+const adminOrdersApi = readFileSync('app/api/admin/instagram-promotions/route.ts', 'utf8')
+const adminOrdersPage = readFileSync('app/admin/instagram-promotions/page.tsx', 'utf8')
+
+test('admin advertising queue joins the exact paid order to its Reels content moderation record', () => {
+  assert.match(adminOrdersApi, /from\('instagram_content_drafts'\)/)
+  assert.match(adminOrdersApi, /in\('payment_order_id', orderIds\)/)
+  assert.match(adminOrdersApi, /contentDraft: draftMap\.get\(item\.order_id\)/)
+  assert.match(adminOrdersPage, /Reels kontenti:/)
+  assert.match(adminOrdersPage, /row\.contentDraft\.status/)
+  assert.match(adminOrdersPage, /Kontent moderatsiyasini ochish/)
+})
