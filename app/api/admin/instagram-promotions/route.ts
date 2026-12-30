@@ -11,7 +11,7 @@ export async function GET() {
   const db = serviceClient()
   const { data: items, error: itemsError } = await db.from('monetization_order_items')
     .select('id,order_id,product_code,listing_id,quantity,unit_price_uzs,metadata,created_at')
-    .like('product_code', 'instagram_listing_%')
+    .in('product_code', ['instagram_reels_single', 'instagram_listing_1d', 'instagram_listing_3d', 'instagram_listing_7d'])
     .order('created_at', { ascending: false })
     .limit(200)
   if (itemsError) return NextResponse.json({ error: 'INSTAGRAM_ORDERS_LOOKUP_FAILED' }, { status: 500 })
