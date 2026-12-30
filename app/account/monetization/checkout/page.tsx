@@ -77,6 +77,7 @@ export default function MonetizationCheckoutPage() {
   const [listings, setListings] = useState<Listing[]>([])
   const [productCode, setProductCode] = useState('')
   const [listingId, setListingId] = useState('')
+  const [instagramMediaId, setInstagramMediaId] = useState('')
   const [targetScope, setTargetScope] = useState<'country'|'region'|'city'|'district'>('country')
   const [targetLocation, setTargetLocation] = useState('Uzbekistan')
   const [scheduledAt, setScheduledAt] = useState('')
@@ -131,6 +132,8 @@ export default function MonetizationCheckoutPage() {
       const requestedOrderId = params.get('orderId') || ''
       const requestedProduct = params.get('product') || ''
       const requestedListing = params.get('listingId') || ''
+      const requestedInstagramMediaId = params.get('instagramMediaId') || ''
+      setInstagramMediaId(requestedInstagramMediaId)
       const requestedTargetScope = params.get('targetScope') || 'country'
       const requestedTargetLocation = params.get('targetLocation') || 'Uzbekistan'
       setTargetScope(['country','region','city','district'].includes(requestedTargetScope) ? requestedTargetScope as 'country'|'region'|'city'|'district' : 'country')
@@ -204,7 +207,7 @@ export default function MonetizationCheckoutPage() {
     return () => { stopped = true; window.clearInterval(timer) }
   }, [order?.id, order?.status, publication?.campaignStatus])
   const product = useMemo(() => products.find((item) => item.code === productCode) || null, [products, productCode])
-  const needsListing = !!product && (['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || product.code === 'instagram_reels_single')
+  const needsListing = !!product && (['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || product.code === 'instagram_reels_single' || Boolean(instagramMediaId))
 
   const filteredListings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -239,7 +242,7 @@ export default function MonetizationCheckoutPage() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, scheduledAt: scheduledAtIso, quantity: 1, idempotencyKey: crypto.randomUUID(), targeting: product.code.startsWith('instagram_listing_') ? { locationScope: targetScope, locationName: targetScope === 'country' ? 'Uzbekistan' : targetLocation, minAge: 18, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null }) })
+      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, instagramMediaId: instagramMediaId || null, scheduledAt: scheduledAtIso, quantity: 1, idempotencyKey: crypto.randomUUID(), targeting: product.code.startsWith('instagram_listing_') ? { locationScope: targetScope, locationName: targetScope === 'country' ? 'Uzbekistan' : targetLocation, minAge: 18, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data?.error || t('orderCreateFailed'))
       setOrder(data.order as Order)
