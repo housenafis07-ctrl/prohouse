@@ -184,6 +184,16 @@ export default function MonetizationCheckoutPage() {
         const payload = orderResponse.ok ? await orderResponse.json() : null
         if (payload?.order) setOrder(payload.order as Order)
         if (payload?.publication) setPublication(payload.publication as Publication)
+        // Payment-provider returns may redirect back with only orderId. Restore
+        // the purchased product and its listing from the owner-scoped order API
+        // so an Instagram Target payment is never rendered as a Telegram order.
+        const purchasedItem = Array.isArray(payload?.items) ? payload.items[0] : null
+        if (purchasedItem?.product_code) setProductCode(String(purchasedItem.product_code))
+        if (purchasedItem?.listing_id) setListingId(String(purchasedItem.listing_id))
+        const purchasedMediaId = purchasedItem?.metadata?.instagram_media_id
+        if (typeof purchasedMediaId === 'string' && /^\\d{5,}$/.test(purchasedMediaId)) {
+          setInstagramMediaId(purchasedMediaId)
+        }
       }
 
       setLoading(false)
