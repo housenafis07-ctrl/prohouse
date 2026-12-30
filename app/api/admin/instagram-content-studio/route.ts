@@ -174,14 +174,17 @@ export async function PATCH(request: Request) {
   const status = action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'changes_requested'
   const db = serviceClient()
   const { data: existingDraft, error: existingDraftError } = await db.from('instagram_content_drafts')
-    .select('id,listing_id,created_by,payment_order_id').eq('id', draftId).maybeSingle()
+    .select('id,listing_id,created_by,payment_order_id,creative').eq('id', draftId).maybeSingle()
   if (existingDraftError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_LOOKUP_FAILED' }, { status: 500 })
   if (!existingDraft?.payment_order_id) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_REQUIRED' }, { status: 402 })
   const { data: paidOrder, error: paidOrderError } = await db.from('monetization_orders')
     .select('id,status,user_id,subtotal_uzs').eq('id', existingDraft.payment_order_id).maybeSingle()
   if (paidOrderError) return NextResponse.json({ error: 'INSTAGRAM_DRAFT_PAYMENT_LOOKUP_FAILED' }, { status: 500 })
+  const expectedProducts = existingDraft.creative?.serviceType === 'reels_target'
+    ? ['instagram_listing_1d', 'instagram_listing_3d', 'instagram_listing_7d']
+    : ['instagram_reels_single']
   const { data: paidItem, error: paidItemError } = paidOrder ? await db.from('monetization_order_items')
-    .select('product_code,listing_id,quantity,unit_price_uzs').eq('order_id', paidOrder.id).eq('product_code', 'instagram_reels_single').maybeSingle() : { data: null, error: null }
+    .select('product_code,listing_id,quantity,unit_price_uzs').eq('order_id', paidOrder.id).in('product_code', expectedProducts).maybeSingle() : { data: null, error: null }
   const validPaidAmount = !!paidOrder && !!paidItem && Number(paidItem.quantity) === 1 &&
     Number.isSafeInteger(Number(paidItem.unit_price_uzs)) && Number(paidItem.unit_price_uzs) > 0 &&
     Number(paidOrder.subtotal_uzs) === Number(paidItem.unit_price_uzs)
