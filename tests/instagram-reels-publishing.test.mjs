@@ -29,6 +29,8 @@ test('publishing uses Instagram media container processing then media_publish an
   assert.match(route, /media_type: 'REELS'/)
   assert.match(route, /status_code/)
   assert.match(route, /state\.status_code/)
+  assert.match(route, /processingDeadline = Date.now\(\) \+ 32_000/)
+  assert.match(route, /META_REELS_PROCESSING_TIMEOUT:/)
   assert.match(route, /media_publish/)
   assert.match(route, /existing\.status === 'published'/)
 })
