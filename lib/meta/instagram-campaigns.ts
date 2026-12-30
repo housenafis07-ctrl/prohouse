@@ -7,6 +7,7 @@ type Campaign = {
   order_id: string
   user_id: string
   listing_id: string
+  instagram_media_id?: string | null
   duration_days: number
   starts_at: string | null
   ends_at: string | null
@@ -213,19 +214,26 @@ export async function preparePausedInstagramAd(
   ].filter(Boolean).join(' · ')
 
   if (!metaCreativeId) {
-    metaCreativeId = await graphPost(`act_${adAccountId}/adcreatives`, token, {
-      name: `RoyalHouse ${label} Creative`,
-      object_story_spec: JSON.stringify({
-        page_id: pageId,
-        instagram_user_id: instagramActorId,
-        link_data: {
-          link: listingUrl,
-          picture: imageUrl,
-          message: description,
-          call_to_action: { type: 'LEARN_MORE', value: { link: listingUrl } },
-        },
-      }),
-    }, 'creative')
+    metaCreativeId = await graphPost(`act_${adAccountId}/adcreatives`, token, campaign.instagram_media_id
+      ? {
+          name: `RoyalHouse ${label} Existing Reel`,
+          instagram_user_id: instagramActorId,
+          source_instagram_media_id: campaign.instagram_media_id,
+          url_tags: `utm_source=instagram&utm_medium=paid_social&utm_campaign=${encodeURIComponent(label)}`,
+        }
+      : {
+          name: `RoyalHouse ${label} Creative`,
+          object_story_spec: JSON.stringify({
+            page_id: pageId,
+            instagram_user_id: instagramActorId,
+            link_data: {
+              link: listingUrl,
+              picture: imageUrl,
+              message: description,
+              call_to_action: { type: 'LEARN_MORE', value: { link: listingUrl } },
+            },
+          }),
+        }, 'creative')
     await saveMetaId(db, campaign.id, 'meta_creative_id', metaCreativeId, targetTable)
   }
 
