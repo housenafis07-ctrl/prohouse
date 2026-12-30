@@ -368,7 +368,7 @@ export default function MonetizationCheckoutPage() {
             <Link href="/account/listings" className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-black text-emerald-900">{lang === 'ru' ? 'Мои объявления' : 'E’lonlarim'}</Link>
           </div></>}
           {productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}
-          {/^(instagram_listing_(1|3|7)d)$/.test(productCode) && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)+'&serviceType=reels_target'} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reels + Target kreativini tayyorlash va moderatsiyaga yuborish →</Link>}
+          {/^(instagram_listing_(1|3|7)d)$/.test(productCode) && order?.id && <Link href={instagramMediaId ? '/account/monetization/instagram/target-existing' : '/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)+'&serviceType=reels_target'} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">{instagramMediaId ? 'Buyurtma holatini ko‘rish — Reels qayta joylanmaydi →' : 'Reels + Target kreativini tayyorlash va moderatsiyaga yuborish →'}</Link>}
         </section>}
 
         {needsListing ? <section className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_360px]">
