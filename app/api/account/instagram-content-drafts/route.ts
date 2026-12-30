@@ -44,7 +44,11 @@ export async function POST(request: Request) {
   const caption = String(body?.caption || '').trim()
   const hashtags = Array.isArray(body?.hashtags) ? body.hashtags.map((x: unknown) => String(x).replace(/^#/, '').trim()).filter(Boolean).slice(0, 5) : []
   const cta = String(body?.cta || 'Batafsil').trim()
-  const serviceType = 'reels'
+  const requestedServiceType = String(body?.serviceType || 'reels')
+  if (!['reels', 'reels_target'].includes(requestedServiceType)) {
+    return NextResponse.json({ error: 'INVALID_INSTAGRAM_SERVICE_TYPE' }, { status: 400 })
+  }
+  const serviceType = requestedServiceType
   const selectedVideoId = typeof body?.selectedVideoId === 'string' ? body.selectedVideoId : null
   const targeting = body?.targeting && typeof body.targeting === 'object' ? body.targeting : {}
   const audioInput = body?.audio && typeof body.audio === 'object' ? body.audio : {}
@@ -67,18 +71,38 @@ export async function POST(request: Request) {
     .eq('id', paymentOrderId).eq('user_id', userId).eq('status', 'paid').maybeSingle()
   if (paidOrderError) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_LOOKUP_FAILED' }, { status: 500 })
   if (!paidOrder) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_NOT_CONFIRMED' }, { status: 402 })
+  const allowedProductCodes = serviceType === 'reels_target'
+    ? ['instagram_listing_1d', 'instagram_listing_3d', 'instagram_listing_7d']
+    : ['instagram_reels_single']
   const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
-    .select('id,product_code,listing_id,quantity,unit_price_uzs')
-    .eq('order_id', paymentOrderId).eq('product_code', 'instagram_reels_single').maybeSingle()
+    .select('id,product_code,listing_id,quantity,unit_price_uzs,metadata,duration_days')
+    .eq('order_id', paymentOrderId).in('product_code', allowedProductCodes).maybeSingle()
   if (paidItemError) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_ITEM_LOOKUP_FAILED' }, { status: 500 })
   const paidQuantity = Number(paidItem?.quantity || 0)
   const paidUnitPrice = Number(paidItem?.unit_price_uzs || 0)
   const paidSubtotal = Number(paidOrder.subtotal_uzs || 0)
+  const storedTarget = paidItem?.metadata?.instagram_targeting || null
+  const targetReady = serviceType !== 'reels_target' || (
+    !!storedTarget &&
+    ['country', 'region', 'city', 'district'].includes(String(storedTarget.location_scope || '')) &&
+    (storedTarget.location_scope === 'country' || Boolean(String(storedTarget.location_name || '').trim()))
+  )
   if (!paidItem || paidItem.listing_id !== listingId || paidQuantity !== 1 ||
       !Number.isSafeInteger(paidUnitPrice) || paidUnitPrice <= 0 ||
-      !Number.isSafeInteger(paidSubtotal) || paidSubtotal !== paidUnitPrice * paidQuantity) {
+      !Number.isSafeInteger(paidSubtotal) || paidSubtotal !== paidUnitPrice * paidQuantity ||
+      !targetReady) {
     return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_MISMATCH' }, { status: 409 })
   }
+  const canonicalTargeting = serviceType === 'reels_target' ? {
+    locationScope: storedTarget.location_scope,
+    locationName: storedTarget.location_name || 'Uzbekistan',
+    minAge: 18,
+    maxAge: null,
+    gender: 'all',
+    publisherPlatform: 'instagram',
+    placements: ['stream', 'story', 'reels'],
+    specialAdCategory: 'HOUSING',
+  } : null
   const requestedDraftId = String(body?.draftId || '').trim()
   if (requestedDraftId && !UUID.test(requestedDraftId)) return NextResponse.json({ error: 'INVALID_INSTAGRAM_DRAFT_ID' }, { status: 400 })
   const { data: existingDraft, error: existingDraftError } = await db.from('instagram_content_drafts')
@@ -115,7 +139,7 @@ export async function POST(request: Request) {
         selected_media: selectedMedia,
         creative: {
           headline, caption, cta, hashtags, version: 1, selectedVideoId, serviceType, audio,
-          targeting: null,
+          targeting: canonicalTargeting,
           customerSubmittedAt: new Date().toISOString(),
         },
         admin_note: null,
@@ -158,7 +182,7 @@ export async function POST(request: Request) {
       headline, caption, cta, hashtags, version: 1, selectedVideoId,
       serviceType,
       audio,
-      targeting: serviceType === 'reels_target' ? { locationScope, locationName, minAge: 18, maxAge: null, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null,
+      targeting: canonicalTargeting,
       customerSubmittedAt: new Date().toISOString(),
     },
   }).select('id,status,created_at').single()
