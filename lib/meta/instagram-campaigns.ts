@@ -129,26 +129,28 @@ export async function preparePausedInstagramAd(
     throw new Error('INSTAGRAM_LISTING_NOT_ELIGIBLE')
   }
 
-  const { data: imageRows, error: imagesError } = await db.from('listing_images')
-    .select('storage_path,image_url,sort_order,created_at')
-    .eq('listing_id', listing.id)
-    .order('sort_order', { ascending: true })
-    .order('created_at', { ascending: true })
-    .limit(1)
-  if (imagesError) throw new Error('INSTAGRAM_LISTING_IMAGE_LOOKUP_FAILED')
-
   let imageUrl = ''
-  const image = imageRows?.[0]
-  if (image?.storage_path) {
-    const { data: signed, error } = await db.storage.from('listing-images').createSignedUrl(image.storage_path, 24 * 60 * 60)
-    if (error || !signed?.signedUrl) throw new Error('INSTAGRAM_IMAGE_SIGNING_FAILED')
-    imageUrl = signed.signedUrl
-  } else {
-    imageUrl = String(image?.image_url || listing.primary_image_url || '')
-    const url = new URL(imageUrl)
-    const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : ''
-    if (url.protocol !== 'https:' || !supabaseOrigin || url.origin !== supabaseOrigin) {
-      throw new Error('INSTAGRAM_IMAGE_NOT_IN_TRUSTED_STORAGE')
+  if (!campaign.instagram_media_id) {
+    const { data: imageRows, error: imagesError } = await db.from('listing_images')
+      .select('storage_path,image_url,sort_order,created_at')
+      .eq('listing_id', listing.id)
+      .order('sort_order', { ascending: true })
+      .order('created_at', { ascending: true })
+      .limit(1)
+    if (imagesError) throw new Error('INSTAGRAM_LISTING_IMAGE_LOOKUP_FAILED')
+
+    const image = imageRows?.[0]
+    if (image?.storage_path) {
+      const { data: signed, error } = await db.storage.from('listing-images').createSignedUrl(image.storage_path, 24 * 60 * 60)
+      if (error || !signed?.signedUrl) throw new Error('INSTAGRAM_IMAGE_SIGNING_FAILED')
+      imageUrl = signed.signedUrl
+    } else {
+      imageUrl = String(image?.image_url || listing.primary_image_url || '')
+      const url = new URL(imageUrl)
+      const supabaseOrigin = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).origin : ''
+      if (url.protocol !== 'https:' || !supabaseOrigin || url.origin !== supabaseOrigin) {
+        throw new Error('INSTAGRAM_IMAGE_NOT_IN_TRUSTED_STORAGE')
+      }
     }
   }
 
