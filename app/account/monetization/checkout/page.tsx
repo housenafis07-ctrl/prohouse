@@ -77,6 +77,7 @@ export default function MonetizationCheckoutPage() {
   const [listings, setListings] = useState<Listing[]>([])
   const [productCode, setProductCode] = useState('')
   const [listingId, setListingId] = useState('')
+  const [instagramMediaId, setInstagramMediaId] = useState('')
   const [targetScope, setTargetScope] = useState<'country'|'region'|'city'|'district'>('country')
   const [targetLocation, setTargetLocation] = useState('Uzbekistan')
   const [scheduledAt, setScheduledAt] = useState('')
@@ -131,6 +132,8 @@ export default function MonetizationCheckoutPage() {
       const requestedOrderId = params.get('orderId') || ''
       const requestedProduct = params.get('product') || ''
       const requestedListing = params.get('listingId') || ''
+      const requestedInstagramMediaId = params.get('instagramMediaId') || ''
+      setInstagramMediaId(requestedInstagramMediaId)
       const requestedTargetScope = params.get('targetScope') || 'country'
       const requestedTargetLocation = params.get('targetLocation') || 'Uzbekistan'
       setTargetScope(['country','region','city','district'].includes(requestedTargetScope) ? requestedTargetScope as 'country'|'region'|'city'|'district' : 'country')
@@ -204,7 +207,7 @@ export default function MonetizationCheckoutPage() {
     return () => { stopped = true; window.clearInterval(timer) }
   }, [order?.id, order?.status, publication?.campaignStatus])
   const product = useMemo(() => products.find((item) => item.code === productCode) || null, [products, productCode])
-  const needsListing = !!product && (['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || product.code === 'instagram_reels_single')
+  const needsListing = !!product && (['top', 'up', 'bump', 'highlight', 'premium', 'advertising'].includes(product.product_type || '') || product.code === 'instagram_reels_single' || Boolean(instagramMediaId))
 
   const filteredListings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
@@ -239,7 +242,7 @@ export default function MonetizationCheckoutPage() {
     }
     setSubmitting(true)
     try {
-      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, scheduledAt: scheduledAtIso, quantity: 1, idempotencyKey: crypto.randomUUID(), targeting: product.code.startsWith('instagram_listing_') ? { locationScope: targetScope, locationName: targetScope === 'country' ? 'Uzbekistan' : targetLocation, minAge: 18, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null }) })
+      const response = await fetch('/api/monetization/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ productCode: product.code, listingId: listingId || null, instagramMediaId: instagramMediaId || null, scheduledAt: scheduledAtIso, quantity: 1, idempotencyKey: crypto.randomUUID(), targeting: product.code.startsWith('instagram_listing_') ? { locationScope: targetScope, locationName: targetScope === 'country' ? 'Uzbekistan' : targetLocation, minAge: 18, gender: 'all', publisherPlatform: 'instagram', placements: ['stream','story','reels'], specialAdCategory: 'HOUSING' } : null }) })
       const data = await response.json()
       if (!response.ok) throw new Error(data?.error || t('orderCreateFailed'))
       setOrder(data.order as Order)
@@ -365,7 +368,7 @@ export default function MonetizationCheckoutPage() {
             <Link href="/account/listings" className="rounded-xl border border-emerald-300 bg-white px-4 py-3 text-sm font-black text-emerald-900">{lang === 'ru' ? 'Мои объявления' : 'E’lonlarim'}</Link>
           </div></>}
           {productCode === 'instagram_reels_single' && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reelsni tayyorlash va moderatsiyaga yuborish →</Link>}
-          {/^(instagram_listing_(1|3|7)d)$/.test(productCode) && order?.id && <Link href={'/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)+'&serviceType=reels_target'} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">Reels + Target kreativini tayyorlash va moderatsiyaga yuborish →</Link>}
+          {/^(instagram_listing_(1|3|7)d)$/.test(productCode) && order?.id && <Link href={instagramMediaId ? '/account/monetization/instagram/target-existing' : '/account/monetization/instagram?paymentOrderId='+encodeURIComponent(order.id)+'&listingId='+encodeURIComponent(listingId)+'&serviceType=reels_target'} className="mt-5 block rounded-xl bg-emerald-700 px-4 py-3 text-center text-sm font-black text-white">{instagramMediaId ? 'Buyurtma holatini ko‘rish — Reels qayta joylanmaydi →' : 'Reels + Target kreativini tayyorlash va moderatsiyaga yuborish →'}</Link>}
         </section>}
 
         {needsListing ? <section className="mt-5 grid items-start gap-5 lg:grid-cols-[1fr_360px]">

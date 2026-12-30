@@ -23,7 +23,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const db = serviceClient()
   const { data: campaign, error: campaignError } = await db.from('instagram_ad_campaigns')
-    .select('id,order_id,order_item_id,user_id,listing_id,duration_days,status,starts_at,ends_at,meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id,attempt_count')
+    .select('id,order_id,order_item_id,user_id,listing_id,duration_days,status,starts_at,ends_at,meta_campaign_id,meta_adset_id,meta_creative_id,meta_ad_id,attempt_count,instagram_media_id')
     .eq('id', id).maybeSingle()
   if (campaignError) return NextResponse.json({ error: 'CAMPAIGN_LOOKUP_FAILED' }, { status: 500 })
   if (!campaign) return NextResponse.json({ error: 'CAMPAIGN_NOT_FOUND' }, { status: 404 })
