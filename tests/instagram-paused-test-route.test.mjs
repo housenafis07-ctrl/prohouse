@@ -37,6 +37,12 @@ test('PAUSED test storage is isolated from customer campaigns and unavailable to
   assert.match(route, /PAUSED_TEST_ALREADY_RUNNING/)
 })
 
+test('manual PAUSED test uses the owner-approved existing Instagram Reel ID', () => {
+  assert.match(route, /TEST_INSTAGRAM_MEDIA_ID = '18103656305654200'/)
+  assert.match(route, /instagram_media_id: TEST_INSTAGRAM_MEDIA_ID/)
+  assert.match(campaignHelper, /source_instagram_media_id: campaign\.instagram_media_id/)
+})
+
 test('real-estate listing campaigns declare the Housing Special Ad Category', () => {
   assert.match(campaignHelper, /special_ad_categories: JSON\.stringify\(\['HOUSING'\]\)/)
   assert.match(campaignHelper, /special_ad_category_country: JSON\.stringify\(\['UZ'\]\)/)

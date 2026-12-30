@@ -9,6 +9,8 @@ export const dynamic = 'force-dynamic'
 export const revalidate = 0
 
 const REQUIRED_PERMISSIONS = ['ads_management', 'ads_read', 'business_management', 'instagram_basic']
+// Owner-approved existing Reel for the isolated one-off PAUSED ad test.
+const TEST_INSTAGRAM_MEDIA_ID = '18103656305654200'
 
 export async function POST(request: NextRequest) {
   const { admin, error } = await requireSuperAdmin()
@@ -86,6 +88,7 @@ export async function POST(request: NextRequest) {
       order_id: '',
       user_id: testRun.user_id,
       listing_id: testRun.listing_id,
+      instagram_media_id: TEST_INSTAGRAM_MEDIA_ID,
       duration_days: testRun.duration_days,
       starts_at: testRun.starts_at,
       ends_at: testRun.ends_at,
