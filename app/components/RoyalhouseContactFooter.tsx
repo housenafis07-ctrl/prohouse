@@ -84,6 +84,7 @@ export default function RoyalhouseContactFooter() {
 
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-white/10 pt-5 text-sm">
           <Link href="/privacy" className="font-bold text-white/90 hover:text-emerald-400">{tx('Maxfiylik siyosati','Политика конфиденциальности')}</Link>
+          <Link href="/terms" className="font-bold text-white/90 hover:text-emerald-400">{tx('Ommaviy oferta','Публичная оферта')}</Link>
         </div>
 
         {open && (
