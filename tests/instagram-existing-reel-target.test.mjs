@@ -37,10 +37,10 @@ test('campaign worker uses Meta existing Instagram media creative when media ID 
 })
 
 test('payment redirect restores purchased Instagram Target product from the order item', () => {
-  assert.match(checkout, /payload\\?\.items\\[0\\]/)
-  assert.match(checkout, /purchasedItem\\?\.product_code/)
-  assert.match(checkout, /purchasedItem\\?\.listing_id/)
-  assert.match(checkout, /metadata\\?\.instagram_media_id/)
+  assert.ok(checkout.includes('payload?.items[0]'))
+  assert.ok(checkout.includes('purchasedItem?.product_code'))
+  assert.ok(checkout.includes('purchasedItem?.listing_id'))
+  assert.ok(checkout.includes('purchasedItem?.metadata?.instagram_media_id'))
 })
 
 test('existing Target package catalog prices are not rewritten by this migration', () => {
