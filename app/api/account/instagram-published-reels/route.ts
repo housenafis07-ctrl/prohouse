@@ -38,7 +38,7 @@ export async function GET() {
   const owned = new Map((listings || []).map(item => [item.id, item]))
   const publications = rows.filter(row => {
     const listing = owned.get(row.listingId)
-    return listing && listing.status !== 'deleted'
+    return listing && listing.status === 'active'
   }).map(row => ({ ...row, listing: owned.get(row.listingId) }))
   return NextResponse.json({ publications }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
