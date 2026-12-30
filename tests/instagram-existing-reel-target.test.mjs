@@ -22,6 +22,7 @@ test('published Reel selector is owner-scoped, approved-only, and deduplicates m
 test('existing Reel Target checkout carries the exact media ID without creating a new Reel draft', () => {
   assert.ok(targetPage.includes('instagramMediaId=${encodeURIComponent(reel.mediaId)}'))
   assert.match(checkout, /params\.get\('instagramMediaId'\)/)
+  assert.match(checkout, /instagramMediaId\s*\?\s*listings\.filter\(\(listing\)\s*=>\s*listing\.id\s*===\s*listingId\s*&&\s*listing\.status\s*===\s*'active'\)/)
   assert.match(checkout, /instagramMediaId: instagramMediaId \|\| null/)
   assert.match(checkout, /instagramMediaId \? '\/account\/monetization\/instagram\/target-existing'/)
   assert.match(ordersApi, /INSTAGRAM_PUBLISHED_REEL_NOT_OWNED/)
