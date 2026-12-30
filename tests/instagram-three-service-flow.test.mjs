@@ -41,6 +41,8 @@ const adminOrdersApi = readFileSync('app/api/admin/instagram-promotions/route.ts
 const adminOrdersPage = readFileSync('app/admin/instagram-promotions/page.tsx', 'utf8')
 
 test('admin advertising queue joins the exact paid order to its Reels content moderation record', () => {
+  assert.match(adminOrdersApi, /instagram_reels_single/)
+  assert.match(adminOrdersApi, /instagram_listing_1d/)
   assert.match(adminOrdersApi, /from\('instagram_content_drafts'\)/)
   assert.match(adminOrdersApi, /in\('payment_order_id', orderIds\)/)
   assert.match(adminOrdersApi, /contentDraft: draftMap\.get\(item\.order_id\)/)
