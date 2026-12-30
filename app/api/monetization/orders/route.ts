@@ -17,6 +17,10 @@ export async function POST(request: NextRequest) {
     const quantity = Number.isInteger(body.quantity) ? body.quantity : 1
     const scheduledAtInput = typeof body.scheduledAt === 'string' ? body.scheduledAt : null
     const targetInput = body?.targeting && typeof body.targeting === 'object' ? body.targeting : null
+    const instagramMediaId = typeof body.instagramMediaId === 'string' ? body.instagramMediaId.trim() : ''
+    if (instagramMediaId && (!/^\\d{5,}$/.test(instagramMediaId) || !/^instagram_listing_(1|3|7)d$/.test(productCode))) {
+      return NextResponse.json({ error: 'INVALID_INSTAGRAM_MEDIA_TARGET_ORDER' }, { status: 400 })
+    }
     const targetScope = ['country','region','city','district'].includes(String(targetInput?.locationScope)) ? String(targetInput?.locationScope) : 'country'
     const targetLocation = targetScope === 'country' ? 'Uzbekistan' : String(targetInput?.locationName || '').trim().slice(0,100)
     if (/^instagram_listing_(1|3|7)d$/.test(productCode) && targetScope !== 'country' && !targetLocation) {
@@ -30,6 +34,17 @@ export async function POST(request: NextRequest) {
     if (quantity < 1 || quantity > 100) return NextResponse.json({ error: 'INVALID_QUANTITY' }, { status: 400 })
 
     const admin = serviceClient()
+    if (instagramMediaId) {
+      if (!listingId) return NextResponse.json({ error: 'LISTING_REQUIRED' }, { status: 400 })
+      const { data: publishedDrafts, error: publishedDraftsError } = await admin.from('instagram_content_drafts')
+        .select('id,listing_id,creative').eq('created_by', userId).eq('listing_id', listingId).eq('status', 'approved').limit(100)
+      if (publishedDraftsError) return NextResponse.json({ error: 'INSTAGRAM_PUBLICATION_VERIFY_FAILED' }, { status: 500 })
+      const ownsPublishedMedia = (publishedDrafts || []).some((draft: any) =>
+        draft.creative?.instagramPublication?.status === 'published' &&
+        String(draft.creative?.instagramPublication?.mediaId || '') === instagramMediaId
+      )
+      if (!ownsPublishedMedia) return NextResponse.json({ error: 'INSTAGRAM_PUBLISHED_REEL_NOT_OWNED' }, { status: 403 })
+    }
     const { data: product, error: productError } = await admin
       .from('monetization_products')
       .select('code,product_type,active')
@@ -93,6 +108,7 @@ export async function POST(request: NextRequest) {
           min_age: 18, gender: 'all', publisher_platform: 'instagram',
           placements: ['stream','story','reels'], special_ad_category: 'HOUSING',
         },
+        ...(instagramMediaId ? { instagram_media_id: instagramMediaId } : {}),
       } }).eq('id', item.id).eq('order_id', orderId)
       if (targetError) throw targetError
     }
