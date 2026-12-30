@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     const scheduledAtInput = typeof body.scheduledAt === 'string' ? body.scheduledAt : null
     const targetInput = body?.targeting && typeof body.targeting === 'object' ? body.targeting : null
     const instagramMediaId = typeof body.instagramMediaId === 'string' ? body.instagramMediaId.trim() : ''
-    if (instagramMediaId && (!/^\\d{5,}$/.test(instagramMediaId) || !/^instagram_listing_(1|3|7)d$/.test(productCode))) {
+    if (instagramMediaId && (!/^\d{5,}$/.test(instagramMediaId) || !/^instagram_listing_(1|3|7)d$/.test(productCode))) {
       return NextResponse.json({ error: 'INVALID_INSTAGRAM_MEDIA_TARGET_ORDER' }, { status: 400 })
     }
     const targetScope = ['country','region','city','district'].includes(String(targetInput?.locationScope)) ? String(targetInput?.locationScope) : 'country'
