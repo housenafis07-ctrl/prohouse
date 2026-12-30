@@ -211,7 +211,9 @@ export default function MonetizationCheckoutPage() {
 
   const filteredListings = useMemo(() => {
     const query = search.trim().toLocaleLowerCase()
-    const eligibleListings = product?.product_type === 'advertising' ? listings.filter((listing) => listing.status === 'active') : listings
+    const eligibleListings = instagramMediaId
+      ? listings.filter((listing) => listing.id === listingId && listing.status === 'active')
+      : product?.product_type === 'advertising' ? listings.filter((listing) => listing.status === 'active') : listings
     if (!query) return eligibleListings
     return eligibleListings.filter((listing) => {
       const haystack = [listing.title, listing.title_ru, listing.city, listing.district, listing.price].filter(Boolean).join(' ').toLocaleLowerCase()
