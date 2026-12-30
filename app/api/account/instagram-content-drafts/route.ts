@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     ? ['instagram_listing_1d', 'instagram_listing_3d', 'instagram_listing_7d']
     : ['instagram_reels_single']
   const { data: paidItem, error: paidItemError } = await db.from('monetization_order_items')
-    .select('id,product_code,listing_id,quantity,unit_price_uzs,metadata,duration_days')
+    .select('id,product_code,listing_id,quantity,unit_price_uzs,metadata')
     .eq('order_id', paymentOrderId).in('product_code', allowedProductCodes).maybeSingle()
   if (paidItemError) return NextResponse.json({ error: 'INSTAGRAM_REELS_PAYMENT_ITEM_LOOKUP_FAILED' }, { status: 500 })
   const paidQuantity = Number(paidItem?.quantity || 0)
