@@ -37,7 +37,7 @@ test('campaign worker uses Meta existing Instagram media creative when media ID 
 })
 
 test('payment redirect restores purchased Instagram Target product from the order item', () => {
-  assert.ok(checkout.includes('payload?.items[0]'))
+  assert.ok(checkout.includes('Array.isArray(payload?.items) ? payload.items[0] : null'))
   assert.ok(checkout.includes('purchasedItem?.product_code'))
   assert.ok(checkout.includes('purchasedItem?.listing_id'))
   assert.ok(checkout.includes('purchasedItem?.metadata?.instagram_media_id'))
