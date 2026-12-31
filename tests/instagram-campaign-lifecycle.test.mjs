@@ -80,3 +80,12 @@ test('Meta campaign targeting uses exact Uzbekistan geo lookup and Instagram-onl
  assert.match(meta,/HOUSING is a Special Ad Category/)
  assert.doesNotMatch(meta,/age_min:|age_max:|genders:/)
 })
+
+
+test('one-day Instagram test uses a hard lifetime budget cap and Meta schedule buffer', () => {
+  assert.match(meta, /const lifetimeBudgetCents = Math\.round\(Number\(pricing\.daily_budget_usd\) \* 100\)/)
+  assert.match(meta, /lifetime_budget: String\(lifetimeBudgetCents\)/)
+  assert.match(meta, /const metaScheduleEndsAt = new Date\(endsAt\.getTime\(\) \+ 2 \* 60 \* 60 \* 1000\)/)
+  assert.match(meta, /end_time: metaScheduleEndsAt\.toISOString\(\)/)
+  assert.doesNotMatch(meta, /daily_budget: String\(dailyBudgetCents\)/)
+})
