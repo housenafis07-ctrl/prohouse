@@ -66,7 +66,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ ok: true, status: 'approved_scheduled', startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() })
   }
 
-  if (campaign.status !== 'approved_scheduled') {
+  const retryablePartialFailure = campaign.status === 'failed' && Boolean(campaign.meta_campaign_id) && !campaign.meta_ad_id
+  if (campaign.status !== 'approved_scheduled' && !retryablePartialFailure) {
     return NextResponse.json({ error: 'CAMPAIGN_NOT_APPROVED_FOR_PREPARATION' }, { status: 409 })
   }
   if (process.env.META_ADS_LIVE_ENABLED !== 'true' || process.env.META_ADS_SCHEDULER_ENABLED !== 'true' || process.env.META_ADS_BILLING_VERIFIED !== 'true') {
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
   const { data: claimed, error: claimError } = await db.from('instagram_ad_campaigns')
     .update({ status: 'preparing', attempt_count: Number((campaign as any).attempt_count || 0) + 1, updated_at: new Date().toISOString() })
-    .eq('id', id).eq('status', 'approved_scheduled').select('id').maybeSingle()
+    .eq('id', id).eq('status', campaign.status).select('id').maybeSingle()
   if (claimError) return NextResponse.json({ error: 'CAMPAIGN_PREPARATION_CLAIM_FAILED' }, { status: 500 })
   if (!claimed) return NextResponse.json({ error: 'CAMPAIGN_ALREADY_CLAIMED' }, { status: 409 })
 
