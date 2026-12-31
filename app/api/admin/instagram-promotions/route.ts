@@ -22,7 +22,7 @@ export async function GET() {
   const [{ data: orders, error: ordersError }, { data: listings, error: listingsError }, { data: campaigns, error: campaignsError }, { data: drafts, error: draftsError }] = await Promise.all([
     orderIds.length ? db.from('monetization_orders').select('id,user_id,status,subtotal_uzs,currency,provider,created_at,updated_at').in('id', orderIds) : Promise.resolve({ data: [], error: null }),
     listingIds.length ? db.from('listings').select('id,title,title_ru,status,owner_id').in('id', listingIds) : Promise.resolve({ data: [], error: null }),
-    itemIds.length ? db.from('instagram_ad_campaigns').select('id,order_item_id,status,starts_at,ends_at,meta_ad_id,last_error,created_at,updated_at').in('order_item_id', itemIds) : Promise.resolve({ data: [], error: null }),
+    itemIds.length ? db.from('instagram_ad_campaigns').select('id,order_item_id,status,starts_at,ends_at,meta_campaign_id,meta_ad_id,last_error,created_at,updated_at').in('order_item_id', itemIds) : Promise.resolve({ data: [], error: null }),
     orderIds.length ? db.from('instagram_content_drafts').select('id,payment_order_id,status,creative,admin_note,created_at,reviewed_at').in('payment_order_id', orderIds) : Promise.resolve({ data: [], error: null }),
   ])
   if (ordersError || listingsError || campaignsError || draftsError) {
