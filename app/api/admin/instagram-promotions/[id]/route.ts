@@ -75,7 +75,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
 
   const { data: claimed, error: claimError } = await db.from('instagram_ad_campaigns')
-    .update({ status: 'preparing', attempt_count: Number((campaign as any).attempt_count || 0) + 1, updated_at: new Date().toISOString() })
+    .update({ status: 'preparing', attempt_count: Number((campaign as any).attempt_count || 0) + 1, last_error: null, updated_at: new Date().toISOString() })
     .eq('id', id).eq('status', campaign.status).select('id').maybeSingle()
   if (claimError) return NextResponse.json({ error: 'CAMPAIGN_PREPARATION_CLAIM_FAILED' }, { status: 500 })
   if (!claimed) return NextResponse.json({ error: 'CAMPAIGN_ALREADY_CLAIMED' }, { status: 409 })
