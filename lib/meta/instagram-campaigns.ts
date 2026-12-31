@@ -161,8 +161,13 @@ export async function preparePausedInstagramAd(
   const { data: pricing, error: pricingError } = await db.from('instagram_promotion_pricing')
     .select('daily_budget_usd,sales_enabled').eq('id', true).maybeSingle()
   if (pricingError || !pricing || (!options.allowSalesDisabled && !pricing.sales_enabled)) throw new Error('INSTAGRAM_PROMOTION_SALES_DISABLED')
-  const dailyBudgetCents = Math.round(Number(pricing.daily_budget_usd) * 100)
-  if (!Number.isSafeInteger(dailyBudgetCents) || dailyBudgetCents < 250) throw new Error('INSTAGRAM_META_BUDGET_BELOW_MINIMUM')
+  // The paid one-day test uses a hard lifetime cap, not a daily budget.
+  // Meta requires the ad-set schedule to exceed 24h; the RoyalHouse scheduler
+  // still pauses delivery at campaign.ends_at (24h), so the extra buffer does not
+  // extend the user's paid delivery window.
+  const lifetimeBudgetCents = Math.round(Number(pricing.daily_budget_usd) * 100)
+  if (!Number.isSafeInteger(lifetimeBudgetCents) || lifetimeBudgetCents < 250) throw new Error('INSTAGRAM_META_BUDGET_BELOW_MINIMUM')
+  const metaScheduleEndsAt = new Date(endsAt.getTime() + 2 * 60 * 60 * 1000)
 
   const label = `RH-${campaign.id.slice(0, 8)}`
   let metaCampaignId = campaign.meta_campaign_id
@@ -187,12 +192,12 @@ export async function preparePausedInstagramAd(
     metaAdsetId = await graphPost(`act_${adAccountId}/adsets`, token, {
       name: `RoyalHouse ${label} Ad Set`,
       campaign_id: metaCampaignId,
-      daily_budget: String(dailyBudgetCents),
+      lifetime_budget: String(lifetimeBudgetCents),
       billing_event: 'IMPRESSIONS',
       optimization_goal: 'LINK_CLICKS',
       bid_strategy: 'LOWEST_COST_WITHOUT_CAP',
       start_time: startsAt.toISOString(),
-      end_time: endsAt.toISOString(),
+      end_time: metaScheduleEndsAt.toISOString(),
       targeting: JSON.stringify({
         geo_locations: await resolveInstagramHousingGeo(campaign.targeting, token),
         publisher_platforms: ['instagram'],
